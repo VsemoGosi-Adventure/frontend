@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { adventureApi } from '../api';
 import type { ChatMessage, MeetingId } from '../api/types';
@@ -36,7 +37,7 @@ function Conversation({ navigation, id }: Pick<Props, 'navigation'> & { id: Meet
   const { data, loading, error, retry } = useResource(fetchMessages);
   const [sent, setSent] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const { busy, error: sendError, run } = usePendingAction('Не удалось отправить сообщение. Попробуйте ещё раз.');
   const archived = id === 'jazz';
   const title = titles[id];
