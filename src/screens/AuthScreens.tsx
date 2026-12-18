@@ -38,7 +38,7 @@ function AccountForm({ register, onBack, onSwap, onSuccess }: AccountProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{ username?: string; email?: string; password?: string }>({});
-  const { busy, error, run } = usePendingAction('Не удалось отправить данные. Попробуйте ещё раз.');
+  const { busy, error, setError, run } = usePendingAction('Не удалось отправить данные. Попробуйте ещё раз.');
 
   function submit() {
     const cleanEmail = email.trim().toLowerCase();
@@ -64,6 +64,7 @@ function AccountForm({ register, onBack, onSwap, onSuccess }: AccountProps) {
         case 'email-taken': setErrors({ email: 'Эта почта уже занята. Войдите или укажите другую.' }); break;
         case 'username-taken': setErrors({ username: 'Это имя пользователя уже занято' }); break;
         case 'invalid-credentials': setErrors({ password: 'Неверная почта или пароль' }); break;
+        case 'invalid-input': setError('Сервер отклонил данные. Проверьте почту и пароль.'); break;
       }
     });
   }

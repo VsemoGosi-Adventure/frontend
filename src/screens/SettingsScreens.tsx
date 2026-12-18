@@ -193,13 +193,16 @@ export function NotificationSettingsScreen({ navigation }: Props<'NotificationSe
 
 export function LogoutScreen({ navigation }: Props<'Logout'>) {
   const { profile, setProfile } = useSession();
+  const { busy, error, run } = usePendingAction('Не удалось выйти. Попробуйте ещё раз.');
   return <FormPage onBack={() => navigation.goBack()} footer={<View className="gap-2">
     <Text accessibilityRole="header" className="font-bold text-[26px] text-ink">Выйти из аккаунта?</Text>
     <Paragraph className="mb-4">Можно будет смотреть встречи как гость.</Paragraph>
-    <Action label="Выйти" tone="danger" onPress={() => {
+    {error ? <Feedback>{error}</Feedback> : null}
+    <Action label="Выйти" tone="danger" busy={busy} onPress={() => void run(async () => {
+      await adventureApi.logout();
       setProfile(null);
       navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] });
-    }} />
+    })} />
     <Action label="Отмена" tone="secondary" onPress={() => navigation.goBack()} />
   </View>}>
     <FormIntro title="Профиль" />

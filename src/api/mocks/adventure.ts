@@ -52,6 +52,7 @@ export const mockAdventureApi: AdventureApi = {
     const account = [...accounts.values()].find((item) => item.profile.email === email && item.password === password);
     return account ? { ok: true, profile: copyProfile(account.profile) } : { ok: false, reason: 'invalid-credentials' };
   },
+  async logout() {},
   async getProfile(username) {
     await delay();
     const account = accounts.get(username);

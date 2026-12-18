@@ -1,5 +1,8 @@
 import type { AdventureApi } from './types';
 import { mockAdventureApi } from './mocks/adventure';
+import { createPersonalApi } from './personal';
 
-// Replace this client with an AdventureApi implementation when backend contracts are ready.
-export const adventureApi: AdventureApi = mockAdventureApi;
+const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+export const adventureApi: AdventureApi = apiUrl
+  ? { ...mockAdventureApi, ...createPersonalApi(apiUrl) }
+  : mockAdventureApi;
