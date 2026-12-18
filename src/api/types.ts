@@ -57,11 +57,12 @@ export type Credentials = Pick<Profile, 'email'> & { password: string };
 export type Registration = Credentials & Pick<Profile, 'username'>;
 export type AccountResult =
   | { ok: true; profile: Profile }
-  | { ok: false; reason: 'email-taken' | 'username-taken' | 'invalid-credentials' };
+  | { ok: false; reason: 'email-taken' | 'username-taken' | 'invalid-credentials' | 'invalid-input' };
 
 export interface AdventureApi {
   register(input: Registration): Promise<AccountResult>;
   login(input: Credentials): Promise<AccountResult>;
+  logout(): Promise<void>;
   getProfile(username: string): Promise<Profile>;
   updateProfile(username: string, changes: ProfileChanges): Promise<Profile>;
   getMeetings(): Promise<Meeting[]>;
