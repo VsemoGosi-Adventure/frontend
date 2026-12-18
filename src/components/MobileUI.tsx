@@ -141,12 +141,12 @@ export function Hint({ title, detail, icon }: { title: string; detail: string; i
   );
 }
 
-export function Choice({ label, active, onPress, icon, check = false }: {
-  label: string; active: boolean; onPress: () => void; icon?: ReactNode; check?: boolean;
+export function Choice({ label, active, onPress, icon, check = false, disabled = false }: {
+  label: string; active: boolean; onPress: () => void; icon?: ReactNode; check?: boolean; disabled?: boolean;
 }) {
   return (
     <Pressable accessibilityRole={check ? 'checkbox' : 'button'} aria-checked={check ? active : undefined}
-      accessibilityState={check ? { checked: active } : { selected: active }} onPress={onPress}
+      accessibilityState={check ? { checked: active, disabled } : { selected: active, disabled }} disabled={disabled} onPress={onPress}
       className="min-h-12 justify-center rounded-input focus-visible:border focus-visible:border-green">
       <View className={'min-h-[38px] flex-row items-center justify-center gap-1.5 rounded-input border px-4 ' + (active ? 'border-lime bg-lime' : 'border-line bg-white')}>
         {check && active ? <Check width={14} height={14} /> : icon}

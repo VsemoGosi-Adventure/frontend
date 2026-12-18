@@ -28,9 +28,12 @@ const notifications: NotificationItem[] = [
   { id: 'ended', title: 'Пинг завершился', description: 'Открыть карточку и проверить места', read: true, period: 'earlier', kind: 'ended', meetingId: 'coffee' },
 ];
 
+const interestCatalog = ['Кофе', 'Настолки', 'Прогулки', 'Спорт', 'Музыка', 'Кино', 'Книги', 'Выставки']
+  .map((name, index) => ({ id: index + 1, name }));
+
 const demo: Profile = {
   username: 'masha', email: 'masha@example.ru', name: 'Маша',
-  bio: 'Люблю настолки и долгие прогулки', avatar: 'demo', interests: ['Кофе', 'Настолки', 'Музыка'],
+  bio: 'Люблю настолки и долгие прогулки', avatar: 'demo', interests: interestCatalog.filter(({ id }) => [1, 2, 5].includes(id)),
 };
 const accounts = new Map([[demo.username, { profile: demo, password: 'avantura-demo' }]]);
 const unread = new Set<MeetingId>(['coffee']);
@@ -59,11 +62,16 @@ export const mockAdventureApi: AdventureApi = {
     if (!account) throw new Error('Профиль недоступен');
     return copyProfile(account.profile);
   },
-  async updateProfile(username, changes) {
+  async getInterestCatalog() {
+    await delay();
+    return [...interestCatalog];
+  },
+  async updateProfile(username, { interestIds, ...changes }) {
     await delay();
     const account = accounts.get(username);
     if (!account) throw new Error('Профиль недоступен');
-    account.profile = copyProfile({ ...account.profile, ...changes });
+    const interests = interestIds ? interestCatalog.filter(({ id }) => interestIds.includes(id)) : account.profile.interests;
+    account.profile = copyProfile({ ...account.profile, ...changes, interests });
     return copyProfile(account.profile);
   },
   async getMeetings() {

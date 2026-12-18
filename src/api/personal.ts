@@ -1,6 +1,18 @@
-import type { AccountResult, AdventureApi, Credentials, Profile, Registration } from './types';
+import type { AccountResult, AdventureApi, Credentials, Interest, Profile, Registration } from './types';
 
-type PersonalApi = Pick<AdventureApi, 'register' | 'login' | 'logout' | 'getProfile' | 'updateProfile'>;
+type PersonalApi = Pick<AdventureApi, 'register' | 'login' | 'logout' | 'getProfile' | 'getInterestCatalog' | 'updateProfile'>;
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
+interface Session {
+  username: string;
+  email: string;
+  accessToken: string;
+  refreshToken: string;
+  refreshing?: Promise<void>;
+  pendingSave?: Promise<unknown>;
+  closing?: boolean;
+  localAvatar?: string | null;
+}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -10,11 +22,38 @@ function readErrorCode(body: unknown) {
   return isObject(body) && isObject(body.error) ? body.error.code : undefined;
 }
 
+function readTokens(body: unknown) {
+  if (!isObject(body) || typeof body.access_token !== 'string' || !body.access_token ||
+    typeof body.refresh_token !== 'string' || !body.refresh_token) {
+    throw new Error('Не удалось получить сессию');
+  }
+  return { accessToken: body.access_token, refreshToken: body.refresh_token };
+}
+
+function readProfile(body: unknown) {
+  if (!isObject(body) || typeof body.username !== 'string' || !body.username ||
+    (body.displayName != null && typeof body.displayName !== 'string') ||
+    (body.bio !== null && typeof body.bio !== 'string') ||
+    (body.avatarUrl !== null && typeof body.avatarUrl !== 'string')) {
+    throw new Error('Не удалось загрузить профиль');
+  }
+  return { username: body.username, displayName: body.displayName, bio: body.bio, avatarUrl: body.avatarUrl };
+}
+
+function readInterests(body: unknown): Interest[] {
+  if (!Array.isArray(body)) throw new Error('Не удалось загрузить интересы');
+  return body.map((item: unknown) => {
+    if (!isObject(item) || typeof item.id !== 'number' || !Number.isInteger(item.id) || item.id <= 0 ||
+      typeof item.name !== 'string' || !item.name.trim()) throw new Error('Не удалось загрузить интересы');
+    return { id: item.id, name: item.name };
+  });
+}
+
 export function createPersonalApi(baseUrl: string): PersonalApi {
   const base = baseUrl.replace(/\/+$/, '');
-  let session: { profile: Profile; refreshToken: string } | undefined;
+  let session: Session | undefined;
 
-  async function request(path: string, method: 'GET' | 'POST', payload?: object, token?: string) {
+  async function request(path: string, method: Method, payload?: object, token?: string) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12_000);
     try {
@@ -38,6 +77,53 @@ export function createPersonalApi(baseUrl: string): PersonalApi {
     }
   }
 
+  async function refresh(current: Session) {
+    const result = await request('/v1/auth/refresh', 'POST', { refresh_token: current.refreshToken });
+    if (!result.ok) throw new Error('Не удалось обновить сессию');
+    Object.assign(current, readTokens(result.body));
+  }
+
+  async function authorized(current: Session, path: string, method: Method, payload?: object) {
+    if (current.closing) throw new Error('Сессия завершается');
+    const token = current.accessToken;
+    let response = await request(path, method, payload, token);
+    if (response.status === 401 && !current.closing) {
+      if (token === current.accessToken) {
+        current.refreshing ??= refresh(current).finally(() => { current.refreshing = undefined; });
+        await current.refreshing;
+      }
+      if (!current.closing) response = await request(path, method, payload, current.accessToken);
+    }
+    if (!response.ok) throw new Error('Не удалось выполнить запрос к профилю');
+    return response.body;
+  }
+
+  function getCurrentSession(username?: string) {
+    if (!session || session.closing || (username !== undefined && session.username !== username)) {
+      throw new Error('Профиль недоступен');
+    }
+    return session;
+  }
+
+  const loadDetails = async (current: Session) => readProfile(await authorized(current, '/v1/profile', 'GET'));
+  const loadOwnInterests = async (current: Session) => readInterests(await authorized(current, '/v1/profile/interests', 'GET'));
+
+  function toProfile(current: Session, details: ReturnType<typeof readProfile>, interests: Interest[]): Profile {
+    return {
+      username: details.username,
+      email: current.email,
+      name: details.displayName ?? '',
+      bio: details.bio ?? '',
+      avatar: current.localAvatar === undefined ? details.avatarUrl : current.localAvatar,
+      interests,
+    };
+  }
+
+  async function loadProfile(current: Session) {
+    const [details, interests] = await Promise.all([loadDetails(current), loadOwnInterests(current)]);
+    return toProfile(current, details, interests);
+  }
+
   async function authenticate(action: 'register' | 'login', input: Registration | Credentials): Promise<AccountResult> {
     const result = await request('/v1/auth/' + action, 'POST', input);
     if (result.status === 401) return { ok: false, reason: 'invalid-credentials' };
@@ -47,35 +133,12 @@ export function createPersonalApi(baseUrl: string): PersonalApi {
       if (code === 'email_taken') return { ok: false, reason: 'email-taken' };
       if (code === 'username_taken') return { ok: false, reason: 'username-taken' };
     }
-    const tokens = result.body;
-    if (!result.ok || !isObject(tokens) ||
-      typeof tokens.access_token !== 'string' || !tokens.access_token ||
-      typeof tokens.refresh_token !== 'string' || !tokens.refresh_token) {
-      throw new Error('Не удалось получить сессию');
-    }
-
-    const ownProfile = await request('/v1/profile', 'GET', undefined, tokens.access_token);
-    const profile = ownProfile.body;
-    if (!ownProfile.ok || !isObject(profile) || typeof profile.username !== 'string' || !profile.username ||
-      (profile.bio !== null && typeof profile.bio !== 'string') ||
-      (profile.avatarUrl !== null && typeof profile.avatarUrl !== 'string')) {
-      throw new Error('Не удалось загрузить профиль');
-    }
-    const accountProfile: Profile = {
-      username: profile.username,
-      email: input.email,
-      name: '',
-      bio: profile.bio ?? '',
-      avatar: profile.avatarUrl,
-      interests: [],
-    };
-    session = { profile: accountProfile, refreshToken: tokens.refresh_token };
-    return { ok: true, profile: accountProfile };
-  }
-
-  function getCurrentSession(username: string) {
-    if (!session || session.profile.username !== username) throw new Error('Профиль недоступен');
-    return session;
+    if (!result.ok) throw new Error('Не удалось получить сессию');
+    const current: Session = { username: '', email: input.email, ...readTokens(result.body) };
+    const profile = await loadProfile(current);
+    current.username = profile.username;
+    session = current;
+    return { ok: true, profile };
   }
 
   return {
@@ -83,18 +146,59 @@ export function createPersonalApi(baseUrl: string): PersonalApi {
     login: (input) => authenticate('login', input),
     async logout() {
       const current = session;
-      if (!current) return;
-      const response = await request('/v1/auth/logout', 'POST', { refresh_token: current.refreshToken });
-      if (!response.ok && response.status !== 401) throw new Error('Не удалось завершить сессию');
-      if (session === current) session = undefined;
+      if (!current || current.closing) return;
+      current.closing = true;
+      try {
+        await current.refreshing?.catch(() => undefined);
+        const response = await request('/v1/auth/logout', 'POST', { refresh_token: current.refreshToken });
+        if (!response.ok && response.status !== 401) throw new Error('Не удалось завершить сессию');
+        if (session === current) session = undefined;
+      } finally {
+        if (session === current) current.closing = false;
+      }
     },
     async getProfile(username) {
-      return getCurrentSession(username).profile;
+      return loadProfile(getCurrentSession(username));
     },
-    async updateProfile(username, changes) {
+    async getInterestCatalog() {
+      return readInterests(await authorized(getCurrentSession(), '/v1/interests', 'GET'));
+    },
+    async updateProfile(username, { name, bio, avatar, interestIds }) {
       const current = getCurrentSession(username);
-      current.profile = { ...current.profile, ...changes };
-      return current.profile;
+      const save = async () => {
+        if (getCurrentSession(username) !== current) throw new Error('Сессия сменилась');
+        let [details, interests] = await Promise.all([loadDetails(current), loadOwnInterests(current)]);
+        if (name !== undefined || bio !== undefined) {
+          details = readProfile(await authorized(current, '/v1/profile', 'PUT', {
+            username: details.username,
+            ...(name === undefined ? {} : { displayName: name }),
+            bio: bio === undefined ? details.bio : bio || null,
+            avatarUrl: details.avatarUrl,
+          }));
+          if (name !== undefined && details.displayName === undefined) throw new Error('API не поддерживает отображаемое имя');
+        }
+        if (interestIds !== undefined) {
+          const saved = new Set(interests.map(({ id }) => id));
+          const selected = new Set(interestIds);
+          for (const id of selected) {
+            if (!saved.has(id)) await authorized(current, `/v1/profile/interests/${id}`, 'PUT');
+          }
+          for (const id of saved) {
+            if (!selected.has(id)) await authorized(current, `/v1/profile/interests/${id}`, 'DELETE');
+          }
+          interests = await loadOwnInterests(current);
+        }
+        if (getCurrentSession(username) !== current) throw new Error('Сессия сменилась');
+        if (avatar !== undefined) current.localAvatar = avatar;
+        return toProfile(current, details, interests);
+      };
+      const pending = current.pendingSave ? current.pendingSave.then(save, save) : save();
+      current.pendingSave = pending;
+      try {
+        return await pending;
+      } finally {
+        if (current.pendingSave === pending) current.pendingSave = undefined;
+      }
     },
   };
 }

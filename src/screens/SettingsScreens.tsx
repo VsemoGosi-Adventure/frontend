@@ -10,7 +10,7 @@ import { usePendingAction } from '../hooks/usePendingAction';
 import { useResource } from '../hooks/useResource';
 import { defaultFilters, useSession } from '../navigation/AppSession';
 import type { RootStackParamList } from '../navigation/types';
-import { InterestChoices } from './AuthScreens';
+import { InterestChoices, useInterestCatalog } from './AuthScreens';
 import { MeetingResult } from './MainScreens';
 import Pin from '../../assets/figma/mobile/pin.svg';
 import Locate from '../../assets/figma/mobile/locate.svg';
@@ -135,21 +135,23 @@ export function EditProfileScreen({ navigation }: Props<'EditProfile'>) {
       <Avatar value={avatarDraft === undefined ? profile?.avatar : avatarDraft} />
       <ActionLink label="Изменить фото" onPress={() => navigation.navigate('AvatarPicker', { from: 'profile' })} />
     </View>
-    <Field label="Имя" value={name} onChangeText={setName} maxLength={60} className="mt-7" />
-    <Field label="О себе" value={bio} onChangeText={setBio} maxLength={160} multiline className="mt-4" />
+    <Field label="Имя" value={name} onChangeText={setName} editable={!busy} maxLength={60} className="mt-7" />
+    <Field label="О себе" value={bio} onChangeText={setBio} editable={!busy} maxLength={160} multiline className="mt-4" />
     {error ? <Feedback>{error}</Feedback> : null}
   </FormPage>;
 }
 
 export function EditInterestsScreen({ navigation }: Props<'EditInterests'>) {
   const { profile, saveProfile } = useSession();
-  const [selected, setSelected] = useState(profile?.interests ?? []);
+  const [selected, setSelected] = useState(() => profile?.interests.map(({ id }) => id) ?? []);
+  const catalog = useInterestCatalog();
   const { busy, error, run } = usePendingAction();
-  const save = () => void run(async () => { await saveProfile({ interests: selected }); navigation.goBack(); });
+  const save = () => void run(async () => { await saveProfile({ interestIds: selected }); navigation.goBack(); });
 
-  return <FormPage onBack={() => navigation.goBack()} footer={<Action label="Сохранить интересы" busy={busy} onPress={save} />}>
+  return <FormPage onBack={() => navigation.goBack()}
+    footer={<Action label="Сохранить интересы" busy={busy} disabled={catalog.loading || !!catalog.error || !catalog.data} onPress={save} />}>
     <FormIntro title="Мои интересы" description="Выбранные темы влияют на встречи и пинги поблизости." />
-    <View className="mt-5"><InterestChoices selected={selected} onChange={setSelected} /></View>
+    <View className="mt-5"><InterestChoices catalog={catalog} selected={selected} onChange={setSelected} busy={busy} /></View>
     <View className="mt-8"><Hint title={'Выбрано: ' + selected.length} detail="Изменения вступят в силу после сохранения." icon={<Info />} /></View>
     {error ? <Feedback>{error}</Feedback> : null}
   </FormPage>;

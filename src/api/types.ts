@@ -49,10 +49,15 @@ export interface Profile {
   name: string;
   bio: string;
   avatar: string | null;
-  interests: string[];
+  interests: Interest[];
 }
 
-export type ProfileChanges = Partial<Pick<Profile, 'name' | 'bio' | 'avatar' | 'interests'>>;
+export interface Interest {
+  id: number;
+  name: string;
+}
+
+export type ProfileChanges = Partial<Pick<Profile, 'name' | 'bio' | 'avatar'>> & { interestIds?: number[] };
 export type Credentials = Pick<Profile, 'email'> & { password: string };
 export type Registration = Credentials & Pick<Profile, 'username'>;
 export type AccountResult =
@@ -64,6 +69,7 @@ export interface AdventureApi {
   login(input: Credentials): Promise<AccountResult>;
   logout(): Promise<void>;
   getProfile(username: string): Promise<Profile>;
+  getInterestCatalog(): Promise<Interest[]>;
   updateProfile(username: string, changes: ProfileChanges): Promise<Profile>;
   getMeetings(): Promise<Meeting[]>;
   getChats(): Promise<EventChat[]>;
