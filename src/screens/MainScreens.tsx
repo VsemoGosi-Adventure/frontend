@@ -1,78 +1,291 @@
-import { useMemo, useState } from 'react';
-import { Image, Pressable, Text, TextInput, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Image, Pressable, Text, View } from 'react-native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { adventureApi } from '../api';
-import type { Meeting, MeetingId, NotificationItem } from '../api/types';
-import { Body, Chip, EmptyState, ErrorState, LoadState, Notice, PrimaryButton, Screen, Title } from '../components/ui';
-import { MapPreview } from '../components/MapPreview';
+import type { EventChat, Meeting, MeetingId, NotificationItem } from '../api/types';
+import { Action, ActionLink, Avatar, Choice, Feedback, Heading, Hint, IconButton, Paragraph, Row, Skeleton, StatusPanel } from '../components/MobileUI';
+import { NearbyMap } from '../components/MapArt';
+import { Screen } from '../components/ui';
 import { useResource } from '../hooks/useResource';
+import { useSession } from '../navigation/AppSession';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
-import SearchIcon from '../../assets/figma/explore/search.svg';
-import CoffeeIcon from '../../assets/figma/explore/chat-avatar.svg';
-import CheckIcon from '../../assets/figma/notifications/notification-symbol.svg';
-import BotIcon from '../../assets/figma/notifications/crawler-avatar.svg';
-import PingIcon from '../../assets/figma/notifications/notification-symbol-2.svg';
-import CancelIcon from '../../assets/figma/notifications/notification-symbol-3.svg';
-import SettingsIcon from '../../assets/figma/profile/header-action.svg';
-import ReadAllIcon from '../../assets/figma/notifications/header-action.svg';
+import Logo from '../../assets/figma/mobile/logo.svg';
+import SearchIcon from '../../assets/figma/mobile/ic_search.svg';
+import MapIcon from '../../assets/figma/mobile/map-tab.svg';
+import ListIcon from '../../assets/figma/mobile/list-tab.svg';
+import FiltersIcon from '../../assets/figma/mobile/filters-tab.svg';
+import BellIcon from '../../assets/figma/mobile/ic_notifications_default.svg';
+import ChatIcon from '../../assets/figma/mobile/row-chat.svg';
+import AreaIcon from '../../assets/figma/mobile/row-map.svg';
+import PingIcon from '../../assets/figma/mobile/ping.svg';
+import ClockIcon from '../../assets/figma/mobile/clock.svg';
+import EditIcon from '../../assets/figma/mobile/edit.svg';
+import HeartIcon from '../../assets/figma/mobile/heart.svg';
+import LocateIcon from '../../assets/figma/mobile/locate.svg';
+import SettingsBell from '../../assets/figma/mobile/profile-bell.svg';
+import LogoutIcon from '../../assets/figma/mobile/logout.svg';
+import InfoIcon from '../../assets/figma/mobile/info.svg';
+import Chevron from '../../assets/figma/mobile/chevron.svg';
 
 type TabProps<T extends keyof MainTabParamList> = BottomTabScreenProps<MainTabParamList, T>;
-const meetingImages = {
+type RootNav = NativeStackNavigationProp<RootStackParamList>;
+
+export const meetingImages = {
   coffee: require('../../assets/figma/explore/meeting-image.jpg'),
   games: require('../../assets/figma/explore/meeting-image-2.jpg'),
   jazz: require('../../assets/figma/explore/meeting-image-3.jpg'),
 };
+
 const chatImages = {
   coffee: require('../../assets/figma/chats/asset.jpg'),
   games: require('../../assets/figma/chats/asset-2.jpg'),
   jazz: require('../../assets/figma/chats/asset-3.jpg'),
 };
 
-function MeetingCard({ meeting, onPress }: { meeting: Meeting; onPress: () => void }) {
-  const status = meeting.access === 'joined' ? `Вы идёте · ${meeting.participants}/${meeting.capacity}` : meeting.access === 'request' ? '🔒 По заявке' : 'Вход свободный';
-  return <Pressable accessibilityRole="button" accessibilityLabel={meeting.title} onPress={onPress} className="h-24 flex-row items-center gap-[10px] rounded-card bg-white p-3"><Image source={meetingImages[meeting.id]} className="!h-[66px] !w-[60px] rounded-[14px]" /><View className="flex-1"><Text className="font-medium text-[10px] text-green">{meeting.category} · {meeting.time}</Text><Text numberOfLines={1} className="font-bold text-base text-ink">{meeting.title}</Text><Text className="font-sans text-[10px] text-muted">{meeting.area} · {meeting.distance}</Text><View className="mt-1 flex-row items-center justify-between"><Text className="font-semibold text-[10px] text-ink">{meeting.host} · организатор</Text><View className={`rounded-full px-[6px] py-[2px] ${meeting.access === 'request' ? 'bg-warm' : 'bg-pale'}`}><Text className={`font-semibold text-[10px] ${meeting.access === 'request' ? 'text-rust' : 'text-ink'}`}>{status}</Text></View></View></View></Pressable>;
+export function openMeeting(navigation: RootNav | undefined, id: MeetingId) {
+  navigation?.navigate('MeetingOpen', { id });
+}
+
+function SectionTitle({ children }: { children: string }) {
+  return <Text accessibilityRole="header" className="font-bold text-[21px] leading-7 text-ink">{children}</Text>;
+}
+
+export function GuestGate({ navigation, title }: { navigation?: RootNav; title: string }) {
+  return <View className="gap-4">
+    <StatusPanel title={title} description="Войдите или создайте аккаунт, чтобы пользоваться этим разделом." icon={<InfoIcon />} />
+    <Action label="Войти" onPress={() => navigation?.navigate('Login')} />
+    <Action label="Создать аккаунт" tone="secondary" onPress={() => navigation?.navigate('Register')} />
+  </View>;
+}
+
+export function MeetingResult({ meeting, onPress }: { meeting: Meeting; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress}
+      className="min-h-[72px] flex-row items-center gap-3 rounded-card border border-line bg-white p-2 focus-visible:border-green">
+      <Image source={meetingImages[meeting.id]} className="!h-[52px] !w-11 rounded-[12px]" resizeMode="cover" />
+      <View className="min-w-0 flex-1 gap-1">
+        <Text numberOfLines={1} className="font-bold text-[15px] leading-5 text-ink">{meeting.title}</Text>
+        <Text className="font-sans text-[13px] leading-[17px] text-muted">{meeting.time} · {meeting.area} · {meeting.capacity - meeting.participants} мест</Text>
+      </View>
+      <Chevron />
+    </Pressable>
+  );
+}
+
+function FeaturedMeeting({ meeting, onPress }: { meeting: Meeting; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={meeting.title + ', ' + meeting.time} onPress={onPress}
+      className="min-h-[137px] flex-row items-stretch gap-2 rounded-[20px] bg-green p-2.5 focus-visible:border focus-visible:border-lime">
+      <View className="min-w-0 flex-1 justify-between gap-1 py-1 pl-1">
+        <Text className="font-medium text-xs leading-[17px] text-lime">{meeting.time}{meeting.id === 'coffee' ? '  /  через 18 мин' : ''}</Text>
+        <Text className="font-bold text-2xl leading-[26px] text-white">{meeting.id === 'coffee' ? 'Кофе без\nпланов' : meeting.title}</Text>
+        <Text className="font-sans text-xs leading-4 text-white">{meeting.capacity - meeting.participants} места · район в {meeting.distance}</Text>
+      </View>
+      <Image source={meetingImages[meeting.id]} className="!h-[117px] !w-[36%] max-w-[140px] rounded-card" resizeMode="cover" />
+    </Pressable>
+  );
 }
 
 export function ExploreScreen({ navigation }: TabProps<'Explore'>) {
-  const root = navigation.getParent<NativeStackNavigationProp<RootStackParamList>>();
+  const root = navigation.getParent<RootNav>();
+  const { profile, district, filters, setFilters, locationAllowed } = useSession();
   const { data, loading, error, retry } = useResource(adventureApi.getMeetings);
-  const [category, setCategory] = useState('Все');
-  const [query, setQuery] = useState('');
-  const [searching, setSearching] = useState(false);
-  const [sortByTime, setSortByTime] = useState(false);
-  const visible = useMemo(() => (data ?? []).filter((meeting) => (category === 'Все' || meeting.category === category) && meeting.title.toLowerCase().includes(query.toLowerCase())).sort((a, b) => sortByTime ? a.time.localeCompare(b.time) : 0), [data, category, query, sortByTime]);
-  const open = (id: MeetingId) => root?.navigate(id === 'games' ? 'MeetingProtected' : 'MeetingOpen');
-  return <Screen scroll withBottomInset={false}><View className="h-16 flex-row items-center justify-between px-5"><View><Text className="font-extrabold text-[28px] text-ink">авантюра*</Text><Text className="font-sans text-[11px] text-muted">Москва · Чистые пруды</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Поиск встреч" onPress={() => setSearching(!searching)} className="h-[42px] w-[42px] items-center justify-center rounded-full bg-white"><SearchIcon /></Pressable></View>{searching ? <TextInput accessibilityLabel="Поиск встреч" placeholder="Найти встречу" value={query} onChangeText={setQuery} className="mx-5 mb-3 h-11 rounded-input border border-line bg-white px-4 font-sans text-sm text-ink" /> : null}<MapPreview category={category} onCategory={setCategory} onCoffee={() => open('coffee')} onGames={() => open('games')} onJazz={() => open('jazz')} /><View className="gap-2 px-5 pb-3 pt-3"><View className="flex-row items-center justify-between"><Text className="font-semibold text-[13px] text-ink">Сегодня рядом</Text><Pressable accessibilityRole="button" onPress={() => setSortByTime(!sortByTime)}><Text className="font-sans text-[11px] text-muted">{sortByTime ? 'По времени' : 'По релевантности'} ⌄</Text></Pressable></View>{loading ? <LoadState /> : error ? <ErrorState onRetry={retry} /> : visible.length ? visible.map((meeting) => <MeetingCard key={meeting.id} meeting={meeting} onPress={() => open(meeting.id)} />) : <EmptyState message="Поблизости пока нет встреч по выбранным условиям" />}</View><View className="gap-2 px-5 pb-4"><View className="flex-row justify-between"><Text className="font-semibold text-[13px] text-ink">Активные встречи</Text><Text className="font-sans text-[11px] text-muted">4 из 6 · 1 чат</Text></View><Pressable accessibilityRole="button" onPress={() => root?.navigate('MeetingChat')} className="h-[88px] flex-row items-center gap-2 rounded-card bg-white p-3"><View className="h-9 w-9 items-center justify-center rounded-full bg-pale"><CoffeeIcon /></View><View className="flex-1"><Text className="font-bold text-[13px] text-ink">Кофе без планов</Text><Text className="font-sans text-[10px] text-muted">Аня: До встречи! · 18:12</Text></View><Pressable accessibilityRole="button" onPress={() => root?.navigate('PingCreate')} className="rounded-full bg-lime px-3 py-2"><Text className="font-semibold text-xs text-ink">Пинг рядом</Text></Pressable></Pressable></View></Screen>;
+  const [list, setList] = useState(false);
+  const meetings = (data ?? []).filter((item) =>
+    item.distanceKm <= filters.radius && (!filters.categories.length || filters.categories.includes(item.category)))
+    .sort((a, b) => filters.sort === 'time'
+      ? a.time.localeCompare(b.time)
+      : Number(b.area === district) - Number(a.area === district) || a.distanceKm - b.distanceKm);
+  const [featured, ...others] = meetings;
+  const open = (id: MeetingId) => openMeeting(root, id);
+  return (
+    <Screen scroll withBottomInset={false}>
+      <View className="px-5">
+        <View className="min-h-12 flex-row items-center justify-between gap-2">
+          {list ? <Heading className="mt-4 text-[32px] leading-[37px]">Что рядом сегодня</Heading> :
+            <View accessibilityRole="image" accessibilityLabel="Авантюра"><Logo /></View>}
+          {!list ? <View className="mt-2"><IconButton label="Поиск встреч" onPress={() => root?.navigate('Search')}><SearchIcon /></IconButton></View> : null}
+        </View>
+        <View className="flex-row items-center justify-between gap-2">
+          <Text className="min-w-0 flex-1 font-sans text-[13px] leading-[18px] text-muted">{list ? district + ' и соседние районы' : 'Москва, ' + district}</Text>
+          <ActionLink label="Изменить район" onPress={() => root?.navigate('District')} />
+        </View>
+        {!list ? <Heading className="mt-[7px] text-[32px] leading-[37px]">Что рядом сегодня</Heading> : null}
+        <View className="mt-2.5 flex-row flex-wrap items-center gap-x-2">
+          <Choice label="Карта" icon={<MapIcon />} active={!list} onPress={() => setList(false)} />
+          <Choice label="Список" icon={<ListIcon />} active={list} onPress={() => setList(true)} />
+          <View className="ml-auto"><Choice label="Фильтры" icon={<FiltersIcon />} active={filters.categories.length > 0}
+            onPress={() => root?.navigate('Filters')} /></View>
+        </View>
+        {loading && !data ? <View className="mt-2"><Skeleton label="Загружаем встречи" map={!list} /></View> : null}
+        {error ? <View className="my-5"><StatusPanel title="Не удалось загрузить встречи" description="Проверьте интернет и повторите попытку." icon={<AreaIcon />}>
+          <Action label="Повторить" onPress={retry} />
+        </StatusPanel></View> : null}
+        {data && !featured ? <View className="my-8"><StatusPanel title={'В пределах ' + filters.radius + ' км нет встреч'}
+          description="Расширьте радиус или уберите часть фильтров." icon={<AreaIcon />}>
+          {filters.radius !== 10 ? <Action label="Искать в радиусе 10 км" onPress={() => setFilters({ ...filters, radius: 10 })} /> : null}
+          <Action label="Изменить фильтры" tone="secondary" onPress={() => root?.navigate('Filters')} />
+        </StatusPanel></View> : null}
+        {featured ? <>
+          {list ? <Paragraph className="mb-4 mt-4 text-[13px]">{filters.sort === 'time' ? 'По времени начала' : 'По близости и интересам'}</Paragraph> :
+            <View className="mt-[7px]">
+              <NearbyMap meetings={meetings.map((item) => item.id)} onMeeting={open}
+                onLocation={() => root?.navigate(locationAllowed ? 'District' : 'LocationSettings')} />
+              <Text className="mt-2 font-sans text-xs leading-4 text-muted">Показаны приблизительные районы</Text>
+              {profile ? <View className="mb-3 mt-[19px]"><SectionTitle>Ближайшая встреча</SectionTitle></View> :
+                <View className="my-3"><Hint title="Режим гостя" detail="Встречи отсортированы по расстоянию и времени." icon={<InfoIcon />} /></View>}
+            </View>}
+          <FeaturedMeeting meeting={featured} onPress={() => open(featured.id)} />
+          {list ? <View className="mt-3 gap-3">
+            {others.map((meeting) => <MeetingResult key={meeting.id} meeting={meeting} onPress={() => open(meeting.id)} />)}
+            <Row title="Мои активные встречи" detail="Адреса и чаты встреч, куда вы идёте" icon={<ClockIcon />} onPress={() => navigation.navigate('Chats')} />
+          </View> : null}
+        </> : null}
+      </View>
+    </Screen>
+  );
+}
+
+function ChatCard({ chat, onPress }: { chat: EventChat; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={chat.title + (chat.unread ? ', непрочитанных: ' + chat.unread : '') + '. ' + chat.latestMessage}
+      onPress={onPress} className="min-h-[78px] flex-row items-center gap-3 rounded-card border border-line bg-white py-2 pl-2 pr-3 focus-visible:border-green">
+      <Image source={chatImages[chat.id]} className="!h-[52px] !w-11 rounded-[12px]" resizeMode="cover" />
+      <View className="min-w-0 flex-1 gap-1">
+        <View className="flex-row items-center gap-2">
+          <Text numberOfLines={1} className="min-w-0 flex-1 font-bold text-[15px] leading-5 text-ink">{chat.title}</Text>
+          <Text className="font-sans text-xs leading-4 text-muted">{chat.latestTime}</Text>
+        </View>
+        <View className="flex-row items-center gap-2">
+          <Text numberOfLines={1} className="min-w-0 flex-1 font-sans text-[13px] leading-[18px] text-muted">{chat.latestMessage}</Text>
+          {chat.unread > 0 ? <View className="h-[22px] min-w-6 items-center justify-center rounded-full bg-lime px-1.5">
+            <Text className="font-bold text-[11px] text-ink">{chat.unread}</Text>
+          </View> : null}
+        </View>
+      </View>
+    </Pressable>
+  );
 }
 
 export function ChatsScreen({ navigation }: TabProps<'Chats'>) {
-  const root = navigation.getParent<NativeStackNavigationProp<RootStackParamList>>();
+  const root = navigation.getParent<RootNav>();
+  const { profile } = useSession();
   const { data, loading, error, retry } = useResource(adventureApi.getChats);
-  const [unreadOnly, setUnreadOnly] = useState(false);
-  const chats = (data ?? []).filter((chat) => !unreadOnly || chat.unread > 0);
-  return <Screen scroll withBottomInset={false}><View className="px-6 pb-6 pt-4"><Title>Чаты</Title><Body className="mt-2">Ваши встречи продолжаются здесь</Body></View><View className="flex-row gap-2 px-6"><Chip label="Все" active={!unreadOnly} onPress={() => setUnreadOnly(false)} /><Chip label="Непрочитанные · 3" active={unreadOnly} onPress={() => setUnreadOnly(true)} /></View><View className="gap-2 px-6 pt-6"><Text className="mb-1 font-semibold text-xs text-ink">Сегодня</Text>{loading ? <LoadState label="Загружаем чаты..." /> : error ? <ErrorState onRetry={retry} /> : chats.length ? chats.map((chat) => <Pressable key={chat.id} accessibilityRole="button" onPress={() => root?.navigate('MeetingChat')} className="min-h-[94px] flex-row items-center gap-3 rounded-card bg-white p-4"><Image source={chatImages[chat.id]} className="!h-14 !w-12 rounded-[14px]" /><View className="flex-1 gap-1"><View className="flex-row justify-between"><Text className="font-bold text-[13px] text-ink">{chat.title}</Text><Text className="font-sans text-[10px] text-green">{chat.latestTime}</Text></View><Text className="font-sans text-xs leading-[17px] text-ink">{chat.latestMessage}</Text><Text className="font-sans text-[10px] text-muted">Сегодня · {chat.meetingTime}</Text></View>{chat.unread ? <View className="h-[22px] w-[22px] items-center justify-center rounded-full bg-lime"><Text className="font-semibold text-[10px] text-ink">{chat.unread}</Text></View> : null}</Pressable>) : <EmptyState message="Пока нет чатов по выбранному фильтру" />}</View><View className="mx-6 mt-6"><Notice>Чаты доступны только участникам встреч. Договоритесь о деталях и до встречи!</Notice></View></Screen>;
+  useFocusEffect(useCallback(() => { retry(); }, [retry]));
+  return <Screen scroll withBottomInset={false}>
+    <View className="px-5 pt-[17px]">
+      <Heading>Чаты</Heading>
+      <Paragraph className="mt-3">Чаты встреч, в которых вы участвуете.</Paragraph>
+      <View className="mt-10 gap-5">
+        {!profile ? <GuestGate navigation={root} title="Чаты участников" /> : <>
+          {loading && !data ? <Skeleton label="Загружаем чаты" /> : null}
+          {error ? <StatusPanel title="Не удалось загрузить чаты" description="Проверьте интернет и повторите попытку." icon={<ChatIcon />}>
+            <Action label="Повторить" onPress={retry} />
+          </StatusPanel> : null}
+          {data?.length === 0 ? <StatusPanel title="Пока нет чатов" description="Чат появится после вступления во встречу." icon={<ChatIcon />}>
+            <Action label="Посмотреть встречи" onPress={() => navigation.navigate('Explore')} />
+          </StatusPanel> : null}
+          {[false, true].map((archived) => {
+            const chats = data?.filter((chat) => chat.archived === archived);
+            if (!chats?.length) return null;
+            return <View key={String(archived)} className={archived ? 'mt-6 gap-3' : 'gap-3'}>
+              <SectionTitle>{archived ? 'Прошедшие' : 'Активные'}</SectionTitle>
+              {chats.map((chat) => <ChatCard key={chat.id} chat={chat} onPress={() => root?.navigate('MeetingChat', { id: chat.id })} />)}
+            </View>;
+          })}
+        </>}
+      </View>
+    </View>
+  </Screen>;
 }
 
-function NotificationCard({ item, onPress }: { item: NotificationItem; onPress: () => void }) {
-  const Icon = item.kind === 'confirmed' ? CheckIcon : item.kind === 'crawler' ? BotIcon : item.kind === 'ping' ? PingIcon : item.kind === 'cancelled' ? CancelIcon : null;
-  return <Pressable accessibilityRole="button" onPress={onPress} className={`flex-row gap-3 rounded-card border p-3 ${item.read ? 'border-soft bg-canvas' : 'border-line bg-white'}`}><View className="h-[34px] w-[34px] items-center justify-center rounded-full bg-pale">{Icon ? <Icon /> : <Image source={require('../../assets/figma/notifications/avatar.jpg')} className="!h-[34px] !w-[34px] rounded-full" />}</View><View className="flex-1 gap-1"><View className="flex-row items-center justify-between"><Text className="font-semibold text-[13px] text-ink">{item.title}</Text>{!item.read ? <View className="h-1.5 w-1.5 rounded-full bg-green" /> : null}</View><Text className="font-sans text-xs leading-[17px] text-muted">{item.description}</Text><View className="flex-row justify-between"><Text className="font-semibold text-[11px] text-green">{item.action ?? (item.kind === 'cancelled' ? 'Встреча отменена' : '')}</Text><Text className="font-sans text-[10px] text-muted">{item.time}</Text></View></View></Pressable>;
-}
+const notificationIcons = { ping: PingIcon, reminder: ClockIcon, chat: ChatIcon, meeting: AreaIcon, ended: ClockIcon };
 
 export function NotificationsScreen({ navigation }: TabProps<'Notifications'>) {
-  const root = navigation.getParent<NativeStackNavigationProp<RootStackParamList>>();
+  const root = navigation.getParent<RootNav>();
+  const { profile } = useSession();
   const { data, loading, error, retry } = useResource(adventureApi.getNotifications);
-  const [readIds, setReadIds] = useState<string[]>([]);
-  const items = (data ?? []).map((item) => ({ ...item, read: item.read || readIds.includes(item.id) }));
-  const unread = items.filter((item) => !item.read).length;
-  return <Screen scroll withBottomInset={false}><View className="px-5 pb-5 pt-3"><View className="flex-row items-center justify-between"><Title>Есть новости</Title><Pressable accessibilityRole="button" accessibilityLabel="Отметить прочитанными" onPress={() => setReadIds((data ?? []).map((item) => item.id))}><ReadAllIcon /></Pressable></View><Body className="mt-1 text-xs">{unread} новых уведомления</Body></View><View className="gap-[10px] px-5"><View className="flex-row justify-between"><Text className="font-semibold text-xs text-ink">Сегодня</Text><Pressable accessibilityRole="button" onPress={() => setReadIds((data ?? []).map((item) => item.id))}><Text className="font-sans text-[11px] text-muted">Отметить прочитанными</Text></Pressable></View>{loading ? <LoadState label="Загружаем уведомления..." /> : error ? <ErrorState onRetry={retry} /> : items.length ? items.map((item) => <NotificationCard key={item.id} item={item} onPress={() => { setReadIds((ids) => [...ids, item.id]); if (item.kind === 'request') root?.navigate('MeetingProtected'); else if (item.kind !== 'cancelled') root?.navigate('MeetingConfirmed'); }} />) : <EmptyState message="Пока нет уведомлений" />}</View></Screen>;
+  const [markError, setMarkError] = useState('');
+  async function open(item: NotificationItem) {
+    setMarkError('');
+    try {
+      if (!item.read) await adventureApi.markNotificationRead(item.id);
+      retry();
+    } catch {
+      setMarkError('Не удалось отметить уведомление прочитанным. Попробуйте ещё раз.');
+      return;
+    }
+    if (item.kind === 'chat') root?.navigate('MeetingChat', { id: item.meetingId });
+    else openMeeting(root, item.meetingId);
+  }
+  return <Screen scroll withBottomInset={false}>
+    <View className="px-5 pt-[17px]">
+      <Heading>Уведомления</Heading>
+      {data?.length !== 0 ? <Paragraph className="mt-3">Пинги, новые встречи и сообщения.</Paragraph> : null}
+      <View className={data?.length === 0 ? 'mt-[136px] gap-4' : 'mt-10 gap-6'}>
+        {!profile ? <GuestGate navigation={root} title="Ваши уведомления" /> : <>
+          {markError ? <Feedback>{markError}</Feedback> : null}
+          {loading && !data ? <Skeleton label="Загружаем уведомления" /> : null}
+          {error ? <StatusPanel title="Не удалось загрузить уведомления" description="Проверьте интернет и повторите попытку." icon={<BellIcon />}>
+            <Action label="Повторить" onPress={retry} />
+          </StatusPanel> : null}
+          {data?.length === 0 ? <StatusPanel title="Пока ничего нового" description="Здесь появятся пинги, напоминания и сообщения." icon={<BellIcon />} /> : null}
+          {(['today', 'earlier'] as const).map((period) => {
+            const group = data?.filter((item) => item.period === period);
+            if (!group?.length) return null;
+            return <View key={period} className="gap-2.5">
+              <SectionTitle>{period === 'today' ? 'Сегодня' : 'Ранее'}</SectionTitle>
+              {group.map((item) => {
+                const Icon = notificationIcons[item.kind];
+                return <Row key={item.id} title={item.title} detail={item.description} icon={<Icon />}
+                  unread={!item.read} highlight={item.kind === 'ping' && !item.read} onPress={() => void open(item)} />;
+              })}
+            </View>;
+          })}
+        </>}
+      </View>
+    </View>
+  </Screen>;
 }
 
-export function ProfileScreen() {
-  const [name, setName] = useState('Саша');
-  const [bio, setBio] = useState('За кофе, долгие прогулки и новые знакомства. Легко собираюсь на авантюры ✨');
-  const [selected, setSelected] = useState<string[]>(['Кофе', 'Прогулки', 'Настолки']);
-  const [saved, setSaved] = useState(false);
-  const toggle = (value: string) => { setSaved(false); setSelected((items) => items.includes(value) ? items.filter((item) => item !== value) : [...items, value]); };
-  return <Screen withBottomInset={false}><View className="flex-1 px-5 pt-3"><View className="flex-row items-center justify-between"><Title>Это вы</Title><View><SettingsIcon /></View></View><View className="mt-5 flex-row items-center gap-4"><Image source={require('../../assets/figma/profile/avatar.jpg')} className="!h-[72px] !w-[72px] rounded-full" /><View><Text className="font-bold text-2xl text-ink">{name}</Text><Text className="font-sans text-[11px] text-muted">✿ Профиль подтверждён</Text></View></View><Text className="mt-5 font-semibold text-[11px] text-muted">Как к вам обращаться</Text><TextInput accessibilityLabel="Как к вам обращаться" value={name} onChangeText={(value) => { setName(value); setSaved(false); }} className="mt-2 h-10 rounded-input border border-line bg-white px-3 font-sans text-sm text-ink" /><View className="mt-4 flex-row justify-between"><Text className="font-semibold text-[11px] text-muted">О себе</Text><Text className="font-sans text-[10px] text-muted">{bio.length}/160</Text></View><TextInput accessibilityLabel="О себе" value={bio} onChangeText={(value) => { setBio(value); setSaved(false); }} multiline maxLength={160} textAlignVertical="top" className="mt-2 h-[62px] rounded-input border border-line bg-white p-3 font-sans text-[13px] text-ink" /><Text className="mt-5 font-bold text-[17px] text-ink">Что вам по душе?</Text><Body className="mt-1 text-xs">Подберём встречи по вашим интересам</Body><View className="mt-2 flex-row flex-wrap gap-2">{['Кофе', 'Прогулки', 'Настолки', 'Спорт', 'Музыка', 'Кино', 'Искусство'].map((value) => <Chip key={value} label={`${selected.includes(value) ? '✓  ' : ''}${value}`} active={selected.includes(value)} onPress={() => toggle(value)} />)}</View><View className="mt-5"><Notice>Вас нет на карте. Точная геолокация не видна другим — даже участникам встречи.</Notice></View><View className="flex-1" /><View className="pb-4"><PrimaryButton label={saved ? 'Изменения сохранены' : 'Сохранить изменения'} onPress={() => setSaved(true)} /></View></View></Screen>;
+export function ProfileScreen({ navigation }: TabProps<'Profile'>) {
+  const root = navigation.getParent<RootNav>();
+  const { profile, district, setAvatarDraft } = useSession();
+  const username = profile?.username;
+  const fetchProfile = useCallback(() => username ? adventureApi.getProfile(username) : Promise.resolve(null), [username]);
+  const { data, loading, error, retry } = useResource(fetchProfile);
+
+  return <Screen scroll withBottomInset={false}>
+    <View className="px-5 pt-[17px]">
+      <Heading>Профиль</Heading>
+      <View className="mt-[30px]">
+        {!profile ? <GuestGate navigation={root} title="Ваш профиль" /> : <>
+          {loading && !data ? <Skeleton label="Загружаем профиль" /> : null}
+          {error ? <StatusPanel title="Не удалось загрузить профиль" description="Проверьте интернет и повторите попытку.">
+            <Action label="Повторить" onPress={retry} />
+          </StatusPanel> : null}
+          {data ? <>
+            <View className="min-h-[120px] flex-row items-start gap-4 rounded-[20px] bg-green px-3.5 py-[18px]">
+              <Avatar value={profile.avatar} />
+              <View className="min-w-0 flex-1 gap-1 pt-1">
+                <Text className="font-bold text-[25px] leading-[30px] text-white">{profile.name || profile.username}</Text>
+                <Text className="font-sans text-sm leading-[19px] text-white">@{profile.username}</Text>
+              </View>
+            </View>
+            <View className="mt-[19px] gap-2.5">
+              <Row title="Редактировать профиль" detail="Имя, фото и о себе" icon={<EditIcon />}
+                onPress={() => { setAvatarDraft(undefined); root?.navigate('EditProfile'); }} />
+              <Row title="Мои интересы" detail={profile.interests.join(', ') || 'Добавьте интересы'} icon={<HeartIcon />}
+                onPress={() => root?.navigate('EditInterests')} />
+              <Row title="Геолокация" detail={district} icon={<LocateIcon />} onPress={() => root?.navigate('LocationSettings')} />
+              <Row title="Уведомления" detail="Пинги, встречи, сообщения" icon={<SettingsBell />} onPress={() => root?.navigate('NotificationSettings')} />
+            </View>
+            <View className="mt-9"><Row title="Выйти из аккаунта" icon={<LogoutIcon />} onPress={() => root?.navigate('Logout')} /></View>
+          </> : null}
+        </>}
+      </View>
+    </View>
+  </Screen>;
 }

@@ -6,8 +6,8 @@ import ShieldIcon from '../../assets/figma/explore/shield-check.svg';
 
 export function Screen({ children, scroll = false, className = '', withBottomInset = true }: { children: ReactNode; scroll?: boolean; className?: string; withBottomInset?: boolean }) {
   return (
-    <SafeAreaView className={`flex-1 bg-canvas ${className}`} edges={withBottomInset ? ['top', 'bottom'] : ['top']}>
-      {scroll ? <ScrollView className="flex-1" contentContainerClassName="pb-6" keyboardShouldPersistTaps="handled">{children}</ScrollView> : children}
+    <SafeAreaView className={`flex-1 bg-canvas web:pt-12 ${withBottomInset ? 'web:pb-6' : ''} ${className}`} edges={withBottomInset ? ['top', 'bottom'] : ['top']}>
+      {scroll ? <ScrollView showsVerticalScrollIndicator={false} className="flex-1" contentContainerClassName="pb-6" keyboardShouldPersistTaps="handled">{children}</ScrollView> : children}
     </SafeAreaView>
   );
 }

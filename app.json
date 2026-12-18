@@ -17,7 +17,15 @@
     },
     "plugins": [
       "expo-font",
-      "expo-status-bar"
+      "expo-status-bar",
+      ["expo-image-picker", {
+        "photosPermission": "Разрешите «Авантюре» выбрать фото профиля.",
+        "cameraPermission": false,
+        "microphonePermission": false
+      }],
+      ["expo-location", {
+        "locationWhenInUsePermission": "Разрешите «Авантюре» использовать геолокацию для встреч поблизости."
+      }]
     ]
   }
 }

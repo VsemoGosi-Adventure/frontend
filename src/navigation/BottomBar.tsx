@@ -1,14 +1,14 @@
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import MapActive from '../../assets/figma/explore/icon-slot.svg';
-import MapDefault from '../../assets/figma/chats/asset-3.svg';
-import ChatActive from '../../assets/figma/chats/asset-4.svg';
-import ChatDefault from '../../assets/figma/explore/icon-slot-2.svg';
-import BellActive from '../../assets/figma/notifications/icon-slot-3.svg';
-import BellDefault from '../../assets/figma/explore/icon-slot-3.svg';
-import ProfileActive from '../../assets/figma/profile/icon-slot-4.svg';
-import ProfileDefault from '../../assets/figma/explore/icon-slot-4.svg';
+import MapActive from '../../assets/figma/mobile/ic_map_active.svg';
+import MapDefault from '../../assets/figma/mobile/ic_map_default.svg';
+import ChatActive from '../../assets/figma/mobile/ic_chats_active.svg';
+import ChatDefault from '../../assets/figma/mobile/ic_chats_default.svg';
+import BellActive from '../../assets/figma/mobile/ic_notifications_active.svg';
+import BellDefault from '../../assets/figma/mobile/ic_notifications_default.svg';
+import ProfileActive from '../../assets/figma/mobile/ic_profile_active.svg';
+import ProfileDefault from '../../assets/figma/mobile/ic_profile_default.svg';
 
 const tabs = {
   Explore: { label: 'Карта', active: MapActive, inactive: MapDefault },
@@ -18,10 +18,28 @@ const tabs = {
 };
 
 export function BottomBar({ state, navigation }: BottomTabBarProps) {
-  return <SafeAreaView edges={['bottom']} className="border-t border-line bg-white"><View className="h-[60px] flex-row px-2">{state.routes.map((route, index) => {
-    const tab = tabs[route.name as keyof typeof tabs];
-    const active = state.index === index;
-    const Icon = active ? tab.active : tab.inactive;
-    return <Pressable key={route.key} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={tab.label} onPress={() => navigation.navigate(route.name)} className="flex-1 items-center justify-center gap-1"><Icon /><Text className={`text-[10px] ${active ? 'font-semibold text-ink' : 'font-medium text-muted'}`}>{tab.label}</Text></Pressable>;
-  })}</View></SafeAreaView>;
+  return (
+    <SafeAreaView edges={['bottom']} className="border-t border-line bg-white web:pb-6">
+      <View accessibilityRole="tablist" className="h-[66px] flex-row gap-0.5 px-1 pt-2">
+        {state.routes.map((route, index) => {
+          const tab = tabs[route.name as keyof typeof tabs];
+          const active = state.index === index;
+          const Icon = active ? tab.active : tab.inactive;
+          function select() {
+            const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+            if (!active && !event.defaultPrevented) navigation.navigate(route.name);
+          }
+
+          return (
+            <Pressable key={route.key} accessibilityRole="tab" aria-selected={active} accessibilityState={{ selected: active }}
+              accessibilityLabel={tab.label} onPress={select}
+              className="min-w-0 flex-1 items-center justify-center gap-[3px] rounded-input focus-visible:border focus-visible:border-green">
+              <View className={'h-7 w-12 items-center justify-center rounded-xl ' + (active ? 'bg-lime' : '')}><Icon /></View>
+              <Text numberOfLines={1} className={'text-center text-[11px] leading-[15px] ' + (active ? 'font-bold text-ink' : 'font-sans text-muted')}>{tab.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </SafeAreaView>
+  );
 }

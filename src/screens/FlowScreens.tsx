@@ -1,68 +1,173 @@
-import { useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { adventureApi } from '../api';
+import type { Meeting, MeetingId } from '../api/types';
+import { Action, ActionLink, BackButton, Choice, Field, FormIntro, FormPage, Heading, Hint, Paragraph, Row, Skeleton, StatusPanel } from '../components/MobileUI';
+import { AreaIllustration } from '../components/MapArt';
+import { useResource } from '../hooks/useResource';
+import { useSession } from '../navigation/AppSession';
 import type { RootStackParamList } from '../navigation/types';
-import { Body, Chip, Notice, PageHeader, PrimaryButton, Screen, SecondaryButton, Title } from '../components/ui';
-import { MapPreview } from '../components/MapPreview';
-import CoffeeIcon from '../../assets/figma/explore/chat-avatar.svg';
-import ChatIcon from '../../assets/figma/meeting-confirmed/message-circle.svg';
-import PingIcon from '../../assets/figma/ping-create/radio.svg';
-import PingSignal from '../../assets/figma/ping-sent/ping-signal.svg';
-import PinIcon from '../../assets/figma/meeting-open/map-pin.svg';
-import CheckIcon from '../../assets/figma/meeting-confirmed/success-icon.svg';
-import ArrowIcon from '../../assets/figma/meeting-chat/send-message.svg';
-import ChatBackIcon from '../../assets/figma/meeting-chat/arrow-left.svg';
-import ChatInfoIcon from '../../assets/figma/meeting-chat/info.svg';
-import ShareIcon from '../../assets/figma/meeting-open/header-action.svg';
-import MoreIcon from '../../assets/figma/meeting-protected/header-action.svg';
-import PingInfoIcon from '../../assets/figma/ping-create/header-action.svg';
+import { meetingImages } from './MainScreens';
+import Pin from '../../assets/figma/mobile/pin.svg';
+import Clock from '../../assets/figma/mobile/clock.svg';
+import Person from '../../assets/figma/mobile/avatar-picker.svg';
+import Ping from '../../assets/figma/mobile/ping.svg';
+import Lock from '../../assets/figma/meeting-open/lock-keyhole.svg';
 
 type Props<T extends keyof RootStackParamList> = NativeStackScreenProps<RootStackParamList, T>;
 
-function Organizer({ name = 'Аня', image }: { name?: string; image: number }) {
-  return <View className="flex-row items-center gap-[10px]"><Image source={image} className="!h-9 !w-9 rounded-full" /><View className="flex-1"><Text className="font-semibold text-[13px] text-ink">{name}</Text><Text className="font-sans text-[11px] text-muted">Организатор · профиль подтверждён</Text></View><Text className="font-semibold text-green">✿</Text></View>;
+const eventDetails: Record<MeetingId, { end: string; description: string; address: string }> = {
+  coffee: { end: '19:30', description: 'Выпьем кофе и познакомимся. Можно прийти впервые и ненадолго.', address: 'Мясницкая улица, 24' },
+  games: { end: '21:00', description: 'Собираемся за настолками. Правила объясним на месте.', address: 'Район Покровки' },
+  jazz: { end: '21:00', description: 'Послушаем живой джаз в городском дворе.', address: 'Басманный район' },
+};
+
+function EventHeader({ back }: { back: () => void }) {
+  return <View className="mb-2 mt-3 flex-row items-center gap-3">
+    <BackButton onPress={back} />
+    <Text accessibilityRole="header" className="font-bold text-[19px] text-ink">Встреча</Text>
+  </View>;
 }
 
-function Footer({ children }: { children: React.ReactNode }) {
-  return <View className="gap-[10px] px-5 pb-3 pt-3">{children}</View>;
+function EventLine({ icon, children }: { icon: React.ReactNode; children: string }) {
+  return <View className="flex-row items-center gap-2">
+    {icon}<Text className="min-w-0 flex-1 font-sans text-sm leading-5 text-ink">{children}</Text>
+  </View>;
 }
 
-export function MeetingOpenScreen({ navigation }: Props<'MeetingOpen'>) {
-  return <Screen><PageHeader title="Встреча рядом" onBack={() => navigation.goBack()} action={<Pressable accessibilityRole="button" accessibilityLabel="Поделиться встречей" onPress={() => { void Share.share({ message: 'Кофе без планов · сегодня, 18:30 · Чистые пруды' }); }}><ShareIcon /></Pressable>} /><ScrollView className="flex-1" contentContainerClassName="px-5 pb-4"><View className="h-[163px] overflow-hidden rounded-card"><Image source={require('../../assets/figma/meeting-open/meeting-photo.jpg')} className="!h-full !w-full" /><View className="absolute bottom-3 left-3 rounded-full bg-white px-3 py-2"><Text className="font-semibold text-[11px] text-ink">Открытая встреча</Text></View></View><View className="mt-4 flex-row gap-2"><View className="rounded-full bg-soft px-2 py-1"><Text className="font-semibold text-[11px] text-ink">Кофе</Text></View><View className="rounded-full bg-pale px-2 py-1"><Text className="font-semibold text-[11px] text-ink">Начнём через 18 минут</Text></View></View><Title className="mt-2">Кофе без планов</Title><Body className="mt-1">◷ Сегодня, 18:30–19:30</Body><View className="mt-4"><Organizer image={require('../../assets/figma/meeting-open/avatar.jpg')} /></View><Text className="mt-4 font-sans text-sm leading-5 text-ink">Берём кофе и знакомимся без неловких пауз. Приходи как есть — даже если всего на полчаса.</Text><View className="mt-4 flex-row items-center gap-2"><Image source={require('../../assets/figma/meeting-open/avatar-2.jpg')} className="!h-7 !w-7 rounded-full" /><Text className="font-semibold text-xs text-ink">3 из 6 участников</Text><Text className="font-sans text-[11px] text-green">Ещё 3 места</Text></View><View className="mt-4 flex-row items-center gap-[10px] rounded-card bg-white p-3"><PinIcon /><View className="flex-1"><Text className="font-semibold text-[13px] text-ink">Район Чистых прудов</Text><Text className="font-sans text-[11px] text-muted">Точный адрес и чат откроются после вступления</Text></View><Text className="text-muted">♙</Text></View></ScrollView><Footer><Notice>Встречаемся в публичном месте. Ваша геопозиция останется скрытой.</Notice><PrimaryButton label="Присоединиться в один клик" onPress={() => navigation.replace('MeetingConfirmed')} /></Footer></Screen>;
+function EventResource({ id, children }: { id: MeetingId; children: (meeting: Meeting) => React.ReactNode }) {
+  const { data, error, retry } = useResource(adventureApi.getMeetings);
+  const event = data?.find((item) => item.id === id);
+  if (error) return <StatusPanel title="Не удалось загрузить встречу" description="Проверьте интернет и повторите попытку.">
+    <Action label="Повторить" onPress={retry} />
+  </StatusPanel>;
+  if (!data) return <Skeleton label="Загружаем встречу" />;
+  if (!event) return <StatusPanel title="Встреча недоступна" description="Вернитесь к списку встреч." />;
+  return children(event);
 }
 
-export function MeetingConfirmedScreen({ navigation }: Props<'MeetingConfirmed'>) {
-  return <Screen><PageHeader title="Встреча рядом" onBack={() => navigation.navigate('Main')} action={<Pressable accessibilityRole="button" accessibilityLabel="Поделиться встречей" onPress={() => { void Share.share({ message: 'Кофе без планов · сегодня, 18:30 · Чистые пруды' }); }}><ShareIcon /></Pressable>} /><ScrollView className="flex-1" contentContainerClassName="px-5 pb-4"><View className="flex-row items-center gap-3 rounded-card bg-pale p-4"><CheckIcon /><View><Text className="font-bold text-base text-ink">Вы в деле!</Text><Text className="font-sans text-xs text-green">Адрес и чат теперь доступны</Text></View></View><View className="mt-4 self-start rounded-full bg-soft px-2 py-1"><Text className="font-semibold text-[11px] text-ink">Кофе · открытая встреча</Text></View><Title className="mt-2">Кофе без планов</Title><Body className="mt-1">Сегодня, 18:30–19:30 · через 18 минут</Body><View className="mt-4"><Organizer image={require('../../assets/figma/meeting-confirmed/avatar.jpg')} /></View><View className="mt-5 rounded-card bg-white p-3"><MapPreview compact /><View className="mt-3 flex-row items-start gap-2"><PinIcon /><View className="flex-1"><Text className="font-bold text-base text-ink">Кофейня «Даблби»</Text><Body className="mt-1 text-xs">Москва, Чистопрудный бульвар, 12А{`\n`}У входа в кофейню · публичное место</Body></View></View><Pressable accessibilityRole="button" className="mt-3"><Text className="font-semibold text-xs text-green">↱  Построить маршрут · ~ 7 мин пешком</Text></Pressable></View><View className="mt-5 flex-row items-center gap-2"><Image source={require('../../assets/figma/meeting-confirmed/avatar-2.jpg')} className="!h-[30px] !w-[30px] rounded-full" /><Image source={require('../../assets/figma/meeting-confirmed/avatar-3.jpg')} className="!h-[30px] !w-[30px] rounded-full" /><View><Text className="font-semibold text-[13px] text-ink">4 из 6 · включая вас</Text><Text className="font-sans text-[11px] text-green">Ещё 2 места</Text></View></View></ScrollView><Footer><PrimaryButton label="Перейти в чат встречи" icon={<ChatIcon />} onPress={() => navigation.navigate('MeetingChat')} /><SecondaryButton label="Пинг рядом" onPress={() => navigation.navigate('PingCreate')} /><Pressable accessibilityRole="button" onPress={() => navigation.navigate('MeetingOpen')}><Text className="text-center font-sans text-xs text-muted">Не получается прийти? Покинуть встречу</Text></Pressable></Footer></Screen>;
+export function MeetingOpenScreen({ route, navigation }: Props<'MeetingOpen'>) {
+  const id = route.params?.id ?? 'coffee';
+  const { profile, joined, setJoined } = useSession();
+  const back = () => navigation.canGoBack() ? navigation.goBack() : navigation.replace('Main');
+  return <FormPage footer={<Action label={profile ? (joined.includes(id) ? 'Открыть встречу' : 'Присоединиться') : 'Войти и присоединиться'}
+    onPress={() => {
+      if (!profile) { navigation.navigate('Login'); return; }
+      setJoined((current) => current.includes(id) ? current : [...current, id]);
+      navigation.replace('MeetingConfirmed', { id });
+    }} />}>
+    <EventHeader back={back} />
+    <EventResource id={id}>{(meeting) => <>
+      <Image source={meetingImages[id]} className="!h-[180px] !w-full rounded-[20px]" resizeMode="cover" />
+      <Text className="mt-4 font-medium text-[13px] leading-[18px] text-green">{meeting.category}</Text>
+      <Heading className="mt-1">{meeting.title}</Heading>
+      <View className="mt-3 gap-1">
+        <EventLine icon={<Clock />}>{'Сегодня, ' + meeting.time + '–' + eventDetails[id].end}</EventLine>
+        <EventLine icon={<Pin />}>{meeting.area + ' · примерный район'}</EventLine>
+        <EventLine icon={<Person />}>{(meeting.capacity - meeting.participants) + ' из ' + meeting.capacity + ' мест свободны'}</EventLine>
+      </View>
+      <Paragraph className="mt-4 text-[15px] leading-5">{eventDetails[id].description}</Paragraph>
+      <View className="mt-9"><Hint title="Адрес и чат после вступления"
+        detail="В ленте отображается примерный район." icon={<Lock />} /></View>
+    </>}</EventResource>
+  </FormPage>;
+}
+
+export function MeetingConfirmedScreen({ route, navigation }: Props<'MeetingConfirmed'>) {
+  const id = route.params?.id ?? 'coffee';
+  const back = () => navigation.canGoBack() ? navigation.goBack() : navigation.replace('Main');
+  return <FormPage footer={<>
+    <Action label="Пинг рядом" tone="secondary" onPress={() => navigation.navigate('PingCreate', { id })} />
+    <Action label="Открыть чат" onPress={() => navigation.navigate('MeetingChat', { id })} />
+    <ActionLink label="Покинуть встречу" onPress={() => navigation.navigate('LeaveMeeting', { id })} />
+  </>}>
+    <EventHeader back={back} />
+    <EventResource id={id}>{(meeting) => <>
+      <Text className="mb-3 mt-2 self-start rounded-input bg-lime px-4 py-2 font-medium text-[13px] text-ink">Вы идёте</Text>
+      <Heading>{meeting.title}</Heading>
+      <Paragraph className="mb-4 mt-8 text-sm">{'Сегодня, ' + meeting.time + '–' + eventDetails[id].end}</Paragraph>
+      <AreaIllustration variant="district" />
+      <View className="mt-3 gap-2">
+        <Row title={eventDetails[id].address} detail={id === 'coffee' ? 'Точный адрес встречи' : 'Район встречи'} icon={<Pin />} />
+        <Row title="Участники" detail={meeting.participants + ' из ' + meeting.capacity + ' участников'} icon={<Person />} />
+      </View>
+    </>}</EventResource>
+  </FormPage>;
 }
 
 export function MeetingProtectedScreen({ navigation }: Props<'MeetingProtected'>) {
-  const [requested, setRequested] = useState(true);
-  return <Screen><PageHeader title="Встреча по заявке" onBack={() => navigation.goBack()} action={<Pressable accessibilityRole="button" accessibilityLabel="О заявке" onPress={() => Alert.alert('Заявка на встречу', 'Организатор сообщит о решении в уведомлениях.')}><MoreIcon /></Pressable>} /><ScrollView className="flex-1" contentContainerClassName="px-5 pb-4"><View className="h-[148px] overflow-hidden rounded-card"><Image source={require('../../assets/figma/meeting-protected/meeting-photo.jpg')} className="!h-full !w-full" /><View className="absolute bottom-3 left-3 rounded-full bg-white px-3 py-2"><Text className="font-semibold text-[11px] text-ink">По подтверждению</Text></View></View><View className="mt-4 self-start rounded-full bg-warm px-2 py-1"><Text className="font-semibold text-[11px] text-rust">♙ Настолки · по подтверждению</Text></View><Title className="mt-2">Настолки{`\n`}до темноты</Title><Body className="mt-1">Сегодня, 19:00 · 5 из 8 участников</Body><View className="mt-4"><Organizer name="Марк" image={require('../../assets/figma/meeting-protected/avatar.jpg')} /></View><Text className="mt-4 font-sans text-sm leading-5 text-ink">Небольшая компания и игры без сложных правил. Новичкам всё объясним. Собираемся в кафе в районе Покровки.</Text><View className="mt-4 rounded-card bg-warm p-4"><Text className="font-bold text-sm text-ink">⌛  {requested ? 'Заявка отправлена' : 'Заявка отменена'}</Text><Text className="mt-1 font-sans text-xs leading-[17px] text-rust">{requested ? 'Марк ещё не подтвердил участие. Сообщим, когда он ответит. Место пока не забронировано.' : 'Вы можете отправить новую заявку позже.'}</Text></View><View className="mt-4 flex-row items-center gap-2 rounded-card bg-white p-3"><PinIcon /><View><Text className="font-semibold text-[13px] text-ink">Район Покровки · ~ 12 мин</Text><Text className="font-sans text-[11px] text-muted">Адрес и чат — только после подтверждения</Text></View></View></ScrollView><Footer><PrimaryButton label={requested ? 'Чат пока недоступен' : 'Отправить заявку'} disabled={requested} onPress={() => setRequested(true)} /><Pressable accessibilityRole="button" onPress={() => setRequested(false)}><Text className="text-center font-sans text-xs text-muted">{requested ? 'Отменить заявку' : 'Вернуться к встречам'}</Text></Pressable></Footer></Screen>;
+  return <FormPage onBack={() => navigation.goBack()} footer={<Action label="К встречам" onPress={() => navigation.navigate('Main')} />}>
+    <FormIntro title="Заявка на рассмотрении" description="Организатор сообщит о решении в уведомлениях." />
+  </FormPage>;
 }
 
-type Message = { id: number; author: string; text: string; time: string; mine?: boolean };
-const initialMessages: Message[] = [
-  { id: 1, author: 'Аня · организатор', text: 'Всем привет! В 18:30 буду у входа в Даблби. Возьмём кофе и решим, где посидеть ☕', time: '18:08' },
-  { id: 2, author: 'Миша', text: 'Отлично, я как раз рядом. Буду вовремя!', time: '18:10' },
-  { id: 3, author: 'Вы', text: 'Привет! Я тоже с вами. Как тебя узнать, Аня?', time: '18:12', mine: true },
-  { id: 4, author: 'Аня · организатор', text: 'Я в зелёной рубашке 🙂 До встречи!', time: '18:12' },
-];
-
-export function MeetingChatScreen({ navigation }: Props<'MeetingChat'>) {
-  const [messages, setMessages] = useState(initialMessages);
-  const [draft, setDraft] = useState('');
-  const send = () => { const value = draft.trim(); if (!value) return; setMessages((items) => [...items, { id: Date.now(), author: 'Вы', text: value, time: '18:12', mine: true }]); setDraft(''); };
-  return <Screen><View className="h-[68px] flex-row items-center gap-3 px-5"><Pressable accessibilityRole="button" accessibilityLabel="Назад" onPress={() => navigation.goBack()}><ChatBackIcon /></Pressable><View className="flex-1"><Text className="font-bold text-[17px] text-ink">Кофе без планов</Text><Text className="font-sans text-[11px] text-muted">● 4 участника · 3 в сети</Text></View><ChatInfoIcon /></View><Pressable accessibilityRole="button" onPress={() => navigation.navigate('MeetingConfirmed')} className="mx-5 mb-3 flex-row items-center gap-2 rounded-card bg-white p-3"><View className="h-9 w-9 items-center justify-center rounded-input bg-pale"><CoffeeIcon /></View><View className="flex-1"><Text className="font-semibold text-xs text-ink">18:30 · Кофейня «Даблби»</Text><Text className="font-sans text-[11px] text-muted">Чистопрудный бульвар, 12А</Text></View><Text className="text-ink">›</Text></Pressable><View className="mx-5"><Notice>Этот чат видят только подтверждённые участники.</Notice></View><ScrollView className="flex-1" contentContainerClassName="px-5 pb-3"><Text className="my-3 text-center font-sans text-[10px] text-muted">Сегодня</Text>{messages.map((message) => <View key={message.id} className={`mb-3 max-w-[84%] rounded-card p-3 ${message.mine ? 'self-end bg-pale' : 'self-start bg-white'}`}><Text className="font-semibold text-[11px] text-green">{message.author}</Text><Text className="mt-1 font-sans text-sm leading-5 text-ink">{message.text}</Text><Text className="mt-1 text-right font-sans text-[10px] text-muted">{message.time}</Text></View>)}<Pressable accessibilityRole="button" onPress={() => navigation.navigate('PingCreate')} className="mb-3 flex-row items-center gap-2 rounded-card bg-white p-3"><View className="h-9 w-9 items-center justify-center rounded-input bg-pale"><PingIcon /></View><View className="flex-1"><Text className="font-semibold text-xs text-ink">Пинг рядом</Text><Text className="font-sans text-[11px] text-muted">Пригласить людей поблизости в эту же встречу</Text></View><Text className="text-ink">›</Text></Pressable></ScrollView><View className="flex-row items-center gap-2 px-5 pb-3"><TextInput accessibilityLabel="Написать сообщение" value={draft} onChangeText={setDraft} placeholder="Написать сообщение" className="h-[50px] flex-1 rounded-full border border-line bg-white px-4 font-sans text-sm text-ink" /><Pressable accessibilityRole="button" accessibilityLabel="Отправить сообщение" onPress={send} className="h-[50px] w-[50px] items-center justify-center rounded-full bg-lime"><ArrowIcon /></Pressable></View></Screen>;
+export function LeaveMeetingScreen({ route, navigation }: Props<'LeaveMeeting'>) {
+  const { setJoined } = useSession();
+  const id = route.params.id;
+  return <FormPage onBack={() => navigation.goBack()} footer={<>
+    <Action label="Покинуть встречу" tone="danger" onPress={() => {
+      setJoined((items) => items.filter((item) => item !== id));
+      navigation.reset({ index: 1, routes: [{ name: 'Main' }, { name: 'MeetingOpen', params: { id } }] });
+    }} />
+    <Action label="Остаться" tone="secondary" onPress={() => navigation.goBack()} />
+  </>}>
+    <FormIntro title="Покинуть встречу?" description="Ваше место освободится для других участников." />
+  </FormPage>;
 }
 
-export function PingCreateScreen({ navigation }: Props<'PingCreate'>) {
-  const [radius, setRadius] = useState('1 км');
-  const [lifetime, setLifetime] = useState('30 минут');
-  const [message, setMessage] = useState('Кофе в 18:30 у Чистых прудов. Кто с нами?');
-  return <Screen><PageHeader title="Пинг рядом" onBack={() => navigation.goBack()} action={<Pressable accessibilityRole="button" accessibilityLabel="О пинге" onPress={() => Alert.alert('Пинг рядом', 'Пинг приглашает людей поблизости, не раскрывая вашу геопозицию.')}><PingInfoIcon /></Pressable>} /><ScrollView className="flex-1" contentContainerClassName="px-5 pb-4"><Title className="text-[27px] leading-[30px]">Позовём ещё компанию?</Title><Body className="mt-1">Пригласите людей поблизости во встречу, к которой вы уже присоединились.</Body><View className="mt-4 flex-row items-center gap-2"><Image source={require('../../assets/figma/ping-create/avatar.jpg')} className="!h-[34px] !w-[34px] rounded-full" /><View><Text className="font-semibold text-xs text-ink">Отправляете вы · Саша</Text><Text className="font-sans text-[10px] text-muted">Вы уже участник встречи</Text></View></View><View className="mt-4 rounded-input border border-line bg-white p-3"><View className="flex-row justify-between"><Text className="font-bold text-[15px] text-ink">Кофе без планов</Text><View className="rounded-full bg-lime px-2 py-1"><Text className="font-semibold text-[10px] text-ink">Участник</Text></View></View><Body className="text-[11px]">Открытая встреча · организатор Аня</Body><View className="mt-3 flex-row justify-between"><View><Text className="text-[10px] text-muted">Когда</Text><Text className="font-semibold text-[13px] text-ink">Сегодня, 18:30</Text></View><View><Text className="text-[10px] text-muted">Район</Text><Text className="font-semibold text-[13px] text-ink">Чистые пруды</Text></View><View><Text className="text-[10px] text-muted">Свободно</Text><Text className="font-semibold text-[13px] text-ink">2 из 6 мест</Text></View></View><Body className="mt-2 text-[11px]">4 из 6 участников · ещё 2 места. Адрес и чат откроются получателю после вступления.</Body></View><Text className="mt-4 font-semibold text-xs text-ink">Радиус приглашения</Text><View className="mt-2 flex-row gap-2">{['500 м', '1 км', '2 км'].map((value) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: radius === value }} onPress={() => setRadius(value)} className={`h-[35px] items-center justify-center rounded-full px-4 ${radius === value ? 'bg-ink' : 'bg-white'}`}><Text className={`font-medium text-[11px] ${radius === value ? 'text-white' : 'text-muted'}`}>{value}</Text></Pressable>)}</View><Text className="mt-4 font-semibold text-xs text-ink">Пинг активен</Text><View className="mt-2 flex-row gap-2">{['15 минут', '30 минут', '1 час'].map((value) => <Chip key={value} label={value} active={lifetime === value} onPress={() => setLifetime(value)} />)}</View><View className="mt-4 flex-row justify-between"><Text className="font-semibold text-xs text-ink">Пара слов для новых участников</Text><Text className="text-[10px] text-muted">{message.length}/120</Text></View><TextInput accessibilityLabel="Сообщение пинга" value={message} onChangeText={setMessage} maxLength={120} className="mt-2 h-[42px] rounded-input border border-line bg-white px-3 font-sans text-[13px] text-ink" /><View className="mt-4"><Notice>Люди рядом получат приглашение во встречу. Их геопозиции и ваша — скрыты.</Notice></View></ScrollView><Footer><PrimaryButton label="Отправить пинг" icon={<PingIcon />} onPress={() => navigation.replace('PingSent')} disabled={!message.trim()} /></Footer></Screen>;
+export function PingCreateScreen({ route, navigation }: Props<'PingCreate'>) {
+  const id = route.params?.id ?? 'coffee';
+  const [radius, setRadius] = useState<500 | 1000>(500);
+  const [message, setMessage] = useState('');
+  return <FormPage onBack={() => navigation.goBack()}
+    footer={<Action label="Проверить и отправить" disabled={!message.trim()} onPress={() => navigation.navigate('PingReview', { id, radius, message: message.trim() })} />}>
+    <FormIntro title="Пинг рядом" description="Позовите людей, которые находятся рядом и интересуются вашей встречей." />
+    <View className="mt-4 gap-5">
+      <EventResource id={id}>{(meeting) => <Row title={meeting.title} detail={'Сегодня в ' + meeting.time + ' · ' + (meeting.capacity - meeting.participants) + ' свободных места'} icon={<Ping />} />}</EventResource>
+      <Field label="Короткое сообщение" placeholder="Есть два места, присоединяйтесь" value={message} onChangeText={setMessage} multiline maxLength={120} />
+      <Text accessibilityRole="header" className="font-bold text-[21px] text-ink">Радиус пинга</Text>
+      <View className="flex-row gap-2">
+        <Choice label="500 м" active={radius === 500} onPress={() => setRadius(500)} />
+        <Choice label="1 км" active={radius === 1000} onPress={() => setRadius(1000)} />
+      </View>
+      <Hint title="Адрес остаётся закрытым" detail="Точное место увидят только те, кто вступит во встречу." icon={<Lock />} />
+    </View>
+  </FormPage>;
 }
 
-export function PingSentScreen({ navigation }: Props<'PingSent'>) {
-  const [active, setActive] = useState(true);
-  return <Screen><PageHeader title="Ваш пинг" onBack={() => navigation.navigate('MeetingChat')} action={<Pressable accessibilityRole="button" accessibilityLabel="О пинге" onPress={() => Alert.alert('Пинг рядом', 'Пинг не раскрывает точную геопозицию.')}><PingInfoIcon /></Pressable>} /><ScrollView className="flex-1" contentContainerClassName="px-5 pb-4"><View className="h-[133px] items-center justify-center"><PingSignal /></View><Title className="text-center">{active ? 'Приглашение\nотправлено!' : 'Пинг отменён'}</Title><Body className="mt-2 text-center text-[13px]">{active ? 'Люди поблизости смогут открыть «Кофе без планов» и присоединиться по правилам встречи.' : 'Приглашение больше не показывается людям поблизости.'}</Body><View className="mt-4 gap-3 rounded-card bg-white p-4"><View className="flex-row items-center gap-2"><Image source={require('../../assets/figma/ping-sent/avatar.jpg')} className="!h-[30px] !w-[30px] rounded-full" /><View className="flex-1"><Text className="font-semibold text-xs text-ink">Саша · участник встречи</Text><Text className="font-sans text-[10px] text-muted">Отправлено в 18:12</Text></View><View className="rounded-full bg-pale px-2 py-1"><Text className="font-semibold text-[11px] text-ink">{active ? 'Активен' : 'Завершён'}</Text></View></View><Text className="font-semibold text-[17px] leading-[23px] text-ink">Кофе без планов · сегодня, 18:30 · Чистые пруды</Text><Body className="text-xs">Встреча · Чистые пруды · радиус 1 км</Body><Text className="font-semibold text-xs text-green">До 18:42 · 30 минут, затем пинг завершится</Text></View><View className="mt-5 gap-1"><Text className="font-semibold text-[13px] text-ink">Встреча видна людям поблизости</Text><Body className="text-xs">Получатели откроют встречу и вступят по её правилам.</Body></View><View className="mt-5"><Notice>Пинг не раскрывает точные геопозиции и не показывает людей на карте.</Notice></View></ScrollView><Footer><PrimaryButton label="Вернуться в чат встречи" icon={<ChatIcon />} onPress={() => navigation.navigate('MeetingChat')} /><SecondaryButton label={active ? 'Отменить активный пинг' : 'Пинг отменён'} onPress={() => setActive(false)} /></Footer></Screen>;
+export function PingReviewScreen({ route, navigation }: Props<'PingReview'>) {
+  const { id, radius, message } = route.params;
+  return <FormPage onBack={() => navigation.goBack()} footer={<Action label="Отправить пинг" onPress={() =>
+    navigation.replace('PingSent', { id, radius, endsAt: Date.now() + 15 * 60 * 1000 })} />}>
+    <FormIntro title="Проверьте пинг" description="Люди поблизости получат приглашение." />
+    <View className="mt-6 gap-4">
+      <EventResource id={id}>{(meeting) => <Row title={meeting.title} detail={'Сегодня в ' + meeting.time} icon={<Ping />} />}</EventResource>
+      <Hint title={radius === 500 ? 'Радиус 500 м' : 'Радиус 1 км'} detail={message} icon={<Clock />} />
+    </View>
+  </FormPage>;
+}
+
+export function PingSentScreen({ route, navigation }: Props<'PingSent'>) {
+  const { id, radius, endsAt } = route.params;
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const remaining = Math.max(0, Math.ceil((endsAt - now) / 1000));
+  const formatted = Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0');
+  return <FormPage onBack={() => navigation.navigate('MeetingConfirmed', { id })}
+    footer={<Action label="Вернуться к встрече" onPress={() => navigation.navigate('MeetingConfirmed', { id })} />}>
+    <FormIntro title={remaining ? 'Пинг отправлен' : 'Пинг завершился'} description="Люди поблизости получат приглашение." />
+    <View className="mt-8 gap-4">
+      <AreaIllustration variant="location" />
+      <View className="gap-1 rounded-[20px] bg-green p-4">
+        <Text className="font-sans text-sm text-white">Осталось до окончания</Text>
+        <Text className="font-bold text-[32px] leading-9 text-lime">{formatted}</Text>
+      </View>
+      <Hint title={radius === 500 ? 'Радиус 500 м' : 'Радиус 1 км'}
+        detail="Пинг действует, пока есть свободные места и не истёк таймер." icon={<Clock />} />
+    </View>
+  </FormPage>;
 }

@@ -1,29 +1,106 @@
-import type { AdventureApi, EventChat, Meeting, NotificationItem } from '../types';
+import type { AdventureApi, ChatMessage, EventChat, Meeting, MeetingId, NotificationItem, Profile } from '../types';
 
 const meetings: Meeting[] = [
-  { id: 'coffee', category: 'Кофе', time: '18:30', title: 'Кофе без планов', area: 'Чистые пруды', distance: '~ 7 мин', host: 'Аня', access: 'joined', participants: 4, capacity: 6 },
-  { id: 'games', category: 'Настолки', time: '19:00', title: 'Настолки до темноты', area: 'Район Покровки', distance: '~ 12 мин', host: 'Марк', access: 'request', participants: 5, capacity: 8 },
-  { id: 'jazz', category: 'Музыка', time: '19:30', title: 'Джаз во дворе', area: 'Двор «Ровесника»', distance: '~ 15 мин', host: 'Crawler', access: 'open', participants: 0, capacity: 0 },
+  { id: 'coffee', category: 'Кофе', time: '18:30', title: 'Кофе без планов', area: 'Чистые пруды', distance: '7 мин', distanceKm: 0.6, host: 'Аня', access: 'joined', participants: 4, capacity: 6 },
+  { id: 'games', category: 'Настолки', time: '19:00', title: 'Настолки после работы', area: 'Покровка', distance: '12 мин', distanceKm: 1.4, host: 'Марк', access: 'request', participants: 5, capacity: 8 },
+  { id: 'jazz', category: 'Музыка', time: '19:30', title: 'Джаз во дворе', area: 'Басманный район', distance: '15 мин', distanceKm: 2, host: 'Лена', access: 'open', participants: 1, capacity: 6 },
 ];
 
-const chats: EventChat[] = [
-  { id: 'coffee', title: 'Кофе без планов', latestMessage: 'Аня: Я в зелёной рубашке 🙂 До встречи!', latestTime: '18:12', meetingTime: '18:30', unread: 2 },
-  { id: 'games', title: 'Настолки до темноты', latestMessage: 'Марк: Беру «Имаджинариум». Кто ещё?', latestTime: '18:05', meetingTime: '19:00', unread: 1 },
-  { id: 'jazz', title: 'Джаз во дворе', latestMessage: 'Лена: Давайте встретимся у сцены', latestTime: '17:48', meetingTime: '19:30', unread: 0 },
-];
+const conversations: Record<MeetingId, ChatMessage[]> = {
+  coffee: [
+    { id: 'coffee-1', author: 'Аня', text: 'Я уже у окна. На столе зелёный блокнот.', time: '18:08' },
+    { id: 'coffee-2', author: 'Марк', text: 'Буду через пять минут', time: '18:10' },
+    { id: 'coffee-3', author: 'Вы', text: 'Иду, скоро буду', time: '18:12', mine: true },
+  ],
+  games: [
+    { id: 'games-1', author: 'Аня', text: 'Начинаем в семь, игры уже на столе', time: '18:08' },
+    { id: 'games-2', author: 'Марк', text: 'Буду через пять минут', time: '18:10' },
+    { id: 'games-3', author: 'Вы', text: 'Иду, скоро буду', time: '18:12', mine: true },
+  ],
+  jazz: [{ id: 'jazz-1', author: 'Аня', text: 'Спасибо за вечер, было здорово', time: '21:09' }],
+};
 
 const notifications: NotificationItem[] = [
-  { id: 'n1', title: 'Вы идёте на кофе!', description: 'Кофе без планов · сегодня, 18:30. Ваше участие подтверждено.', action: 'Открыть встречу →', time: '18:12', read: false, kind: 'confirmed' },
-  { id: 'n2', title: 'Crawler нашёл кое-что', description: 'Джаз во дворе · сегодня, 19:30. Публичный концерт в 15 минутах.', action: 'Посмотреть событие →', time: '18:11', read: false, kind: 'crawler' },
-  { id: 'n3', title: 'Пинг в вашем районе', description: 'Лена приглашает на «Прогулка у Чистых прудов» · сегодня, 18:30. Она уже присоединена к встрече.', action: 'Перейти к встрече →', time: '18:07', read: false, kind: 'ping' },
-  { id: 'n4', title: 'Марк приглашает', description: 'Настолки до темноты · 19:00. Ваша заявка ожидает подтверждения.', action: 'К заявке на встречу →', time: '18:02', read: true, kind: 'request' },
-  { id: 'n5', title: 'Волейбол у воды', description: 'Сегодня, 19:00 · организатор отменил встречу из-за дождя.', time: '17:50', read: true, kind: 'cancelled' },
+  { id: 'ping', title: 'Пинг рядом', description: 'В 500 м собираются на кофе · 2 места', read: false, period: 'today', kind: 'ping', meetingId: 'coffee' },
+  { id: 'reminder', title: 'Встреча скоро начнётся', description: 'Кофе без планов · через 18 мин', read: false, period: 'today', kind: 'reminder', meetingId: 'coffee' },
+  { id: 'chat', title: 'Новое сообщение', description: 'Аня в чате «Кофе без планов»', read: true, period: 'today', kind: 'chat', meetingId: 'coffee' },
+  { id: 'meeting', title: 'Новая встреча рядом', description: 'Настолки после работы · Покровка', read: true, period: 'earlier', kind: 'meeting', meetingId: 'games' },
+  { id: 'ended', title: 'Пинг завершился', description: 'Открыть карточку и проверить места', read: true, period: 'earlier', kind: 'ended', meetingId: 'coffee' },
 ];
 
-const copy = <T,>(items: T[]): Promise<T[]> => new Promise((resolve) => setTimeout(() => resolve(items.map((item) => ({ ...item }))), 180));
+const demo: Profile = {
+  username: 'masha', email: 'masha@example.ru', name: 'Маша',
+  bio: 'Люблю настолки и долгие прогулки', avatar: 'demo', interests: ['Кофе', 'Настолки', 'Музыка'],
+};
+const accounts = new Map([[demo.username, { profile: demo, password: 'avantura-demo' }]]);
+const unread = new Set<MeetingId>(['coffee']);
+let messageSequence = 0;
+const delay = () => new Promise<void>((resolve) => setTimeout(resolve, 180));
+const copyProfile = (profile: Profile) => ({ ...profile, interests: [...profile.interests] });
 
 export const mockAdventureApi: AdventureApi = {
-  getMeetings: () => copy(meetings),
-  getChats: () => copy(chats),
-  getNotifications: () => copy(notifications),
+  async register({ username, email, password }) {
+    await delay();
+    if ([...accounts.values()].some(({ profile }) => profile.email === email)) return { ok: false, reason: 'email-taken' };
+    if (accounts.has(username)) return { ok: false, reason: 'username-taken' };
+    const profile: Profile = { username, email, name: '', bio: '', avatar: null, interests: [] };
+    accounts.set(username, { profile, password });
+    return { ok: true, profile: copyProfile(profile) };
+  },
+  async login({ email, password }) {
+    await delay();
+    const account = [...accounts.values()].find((item) => item.profile.email === email && item.password === password);
+    return account ? { ok: true, profile: copyProfile(account.profile) } : { ok: false, reason: 'invalid-credentials' };
+  },
+  async getProfile(username) {
+    await delay();
+    const account = accounts.get(username);
+    if (!account) throw new Error('Профиль недоступен');
+    return copyProfile(account.profile);
+  },
+  async updateProfile(username, changes) {
+    await delay();
+    const account = accounts.get(username);
+    if (!account) throw new Error('Профиль недоступен');
+    account.profile = copyProfile({ ...account.profile, ...changes });
+    return copyProfile(account.profile);
+  },
+  async getMeetings() {
+    await delay();
+    return meetings.map((meeting) => ({ ...meeting }));
+  },
+  async getChats() {
+    await delay();
+    return meetings.flatMap<EventChat>((meeting) => {
+      const latest = conversations[meeting.id].at(-1);
+      return latest ? [{
+        id: meeting.id, title: meeting.title, latestMessage: latest.author + ': ' + latest.text,
+        latestTime: latest.time, unread: Number(unread.has(meeting.id)), archived: meeting.id === 'jazz',
+      }] : [];
+    });
+  },
+  async getMessages(meeting) {
+    await delay();
+    unread.delete(meeting);
+    return conversations[meeting].map((message) => ({ ...message }));
+  },
+  async sendMessage(meeting, text) {
+    await delay();
+    if (meeting === 'jazz') throw new Error('Чат доступен только для чтения');
+    const message = {
+      id: 'sent-' + (++messageSequence), author: 'Вы', mine: true, text,
+      time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
+    };
+    conversations[meeting].push(message);
+    return { ...message };
+  },
+  async getNotifications() {
+    await delay();
+    return notifications.map((item) => ({ ...item }));
+  },
+  async markNotificationRead(id) {
+    await delay();
+    const item = notifications.find((notice) => notice.id === id);
+    if (item) item.read = true;
+  },
 };
