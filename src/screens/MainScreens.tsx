@@ -94,7 +94,7 @@ export function ExploreScreen({ navigation }: TabProps<'Explore'>) {
   const { profile, district, position, filters, setFilters } = useSession();
   const query = useNearbyQuery();
   const loadMeetings = useCallback(() => adventureApi.getMeetings(query), [query]);
-  const loadPings = useCallback(() => adventureApi.getNearbyPings(query), [query]);
+  const loadPings = useCallback(() => profile ? adventureApi.getNearbyPings(query) : Promise.resolve([]), [profile, query]);
   const { data, loading, error, retry } = useResource(loadMeetings);
   const pings = useResource(loadPings);
   useFocusEffect(useCallback(() => { retry(); pings.retry(); }, [retry, pings.retry]));

@@ -159,7 +159,7 @@ export function createLiveApi(transport: Transport): LiveApi {
       return date(ping.expires_at).getTime();
     },
     async getNearbyPings(query) {
-      return array(await call('/api/events/pings/nearby' + geoQuery(query), 'GET', undefined, true)).map((row) => {
+      return array(await call('/api/events/pings/nearby' + geoQuery(query))).map((row) => {
         const ping = object(row);
         return { id: string(ping.id), meetingId: string(ping.event_id), title: string(ping.event_title),
           message: string(ping.message), endsAt: date(ping.expires_at).getTime() };
