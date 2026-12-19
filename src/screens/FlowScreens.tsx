@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Image, Text, View } from 'react-native';
+import { CommonActions } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { adventureApi } from '../api';
 import { ApiError } from '../api/personal';
@@ -113,7 +114,7 @@ export function MeetingConfirmedScreen({ route, navigation }: Props<'MeetingConf
 }
 
 export function MeetingProtectedScreen({ navigation }: Props<'MeetingProtected'>) {
-  return <FormPage onBack={() => navigation.goBack()} footer={<Action label="К встречам" onPress={() => navigation.navigate('Main')} />}>
+  return <FormPage onBack={() => navigation.goBack()} footer={<Action label="К встречам" onPress={() => navigation.popTo('Main')} />}>
     <FormIntro title="Заявка на рассмотрении" description="Организатор сообщит о решении в уведомлениях." />
   </FormPage>;
 }
@@ -161,7 +162,17 @@ export function PingReviewScreen({ route, navigation }: Props<'PingReview'>) {
     <Action label="Отправить пинг" busy={busy} onPress={() => void run(async () => {
       try {
         const endsAt = await adventureApi.createPing(id, radius, message);
-        navigation.replace('PingSent', { id, radius, endsAt });
+        if (!navigation.isFocused()) return;
+        navigation.dispatch((state) => {
+          const previous = state.routes.slice(0, state.index);
+          const routes = previous[previous.length - 1]?.name === 'PingCreate' ? previous.slice(0, -1) : previous;
+          const meeting = routes[routes.length - 1]?.name === 'MeetingConfirmed' ? [] : [{ name: 'MeetingConfirmed', params: { id } }];
+          return CommonActions.reset({
+            ...state,
+            index: routes.length + meeting.length,
+            routes: [...routes, ...meeting, { name: 'PingSent', params: { id, radius, endsAt } }],
+          });
+        });
       } catch (error) {
         if (!(error instanceof ApiError) || error.reason !== 'event has reached maximum participants') throw error;
         setError('На встрече нет свободных мест. Пинг можно отправить, когда место освободится.');
@@ -185,8 +196,9 @@ export function PingSentScreen({ route, navigation }: Props<'PingSent'>) {
   }, []);
   const remaining = Math.max(0, Math.ceil((endsAt - now) / 1000));
   const formatted = Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0');
-  return <FormPage onBack={() => navigation.navigate('MeetingConfirmed', { id })}
-    footer={<Action label="Вернуться к встрече" onPress={() => navigation.navigate('MeetingConfirmed', { id })} />}>
+  const back = () => navigation.canGoBack() ? navigation.goBack() : navigation.replace('MeetingConfirmed', { id });
+  return <FormPage onBack={back}
+    footer={<Action label="Вернуться к встрече" onPress={back} />}>
     <FormIntro title={remaining ? 'Пинг отправлен' : 'Пинг завершился'} />
     <View className="mt-8 gap-4">
       <AreaIllustration variant="location" />

@@ -4,9 +4,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import BackIcon from '../../assets/figma/meeting-open/back.svg';
 import ShieldIcon from '../../assets/figma/explore/shield-check.svg';
 
-export function Screen({ children, scroll = false, className = '', withBottomInset = true }: { children: ReactNode; scroll?: boolean; className?: string; withBottomInset?: boolean }) {
+export function Screen({ children, scroll = false, className = '' }: { children: ReactNode; scroll?: boolean; className?: string }) {
   return (
-    <SafeAreaView className={`flex-1 bg-canvas web:pt-12 ${withBottomInset ? 'web:pb-6' : ''} ${className}`} edges={withBottomInset ? ['top', 'bottom'] : ['top']}>
+    <SafeAreaView className={`flex-1 bg-canvas web:pt-12 ${className}`} edges={['top']}>
       {scroll ? <ScrollView showsVerticalScrollIndicator={false} className="flex-1" contentContainerClassName="pb-6" keyboardShouldPersistTaps="handled">{children}</ScrollView> : children}
     </SafeAreaView>
   );
@@ -30,7 +30,7 @@ export function PrimaryButton({ label, onPress, disabled = false, icon }: { labe
 }
 
 export function SecondaryButton({ label, onPress }: { label: string; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" onPress={onPress} className="h-[54px] items-center justify-center rounded-card border border-line bg-white"><Text className="font-semibold text-sm text-ink">{label}</Text></Pressable>;
+  return <Pressable accessibilityRole="button" onPress={onPress} className="h-[54px] items-center justify-center rounded-card bg-white"><Text className="font-semibold text-sm text-ink">{label}</Text></Pressable>;
 }
 
 export function PageHeader({ title, onBack, action }: { title: string; onBack: () => void; action?: ReactNode }) {
@@ -60,5 +60,5 @@ export function EmptyState({ message }: { message: string }) {
 }
 
 export function Chip({ label, active, onPress }: { label: string; active?: boolean; onPress?: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected: !!active }} onPress={onPress} className={`h-[35px] items-center justify-center rounded-full border px-3 ${active ? 'border-lime bg-lime' : 'border-line bg-white'}`}><Text className="font-medium text-xs text-ink">{label}</Text></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected: !!active }} onPress={onPress} className={`h-[35px] items-center justify-center rounded-full px-3 ${active ? 'bg-lime' : 'bg-white'}`}><Text className="font-medium text-xs text-ink">{label}</Text></Pressable>;
 }

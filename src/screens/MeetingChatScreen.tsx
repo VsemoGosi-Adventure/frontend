@@ -78,7 +78,7 @@ function Conversation({ navigation, id }: Pick<Props, 'navigation'> & { id: Meet
 
   return <Screen>
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
-      <View className="min-h-[72px] flex-row items-center gap-2.5 border-b border-line px-5 pb-3 pt-2">
+      <View className="min-h-[72px] flex-row items-center gap-2.5 bg-white px-5 pb-3 pt-2">
         <BackButton onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Main', { screen: 'Chats' })} />
         <View className="min-w-0 flex-1 gap-1">
           <Text accessibilityRole="header" numberOfLines={1} className="font-bold text-[19px] leading-6 text-ink">{title}</Text>
@@ -106,7 +106,7 @@ function Conversation({ navigation, id }: Pick<Props, 'navigation'> & { id: Meet
           <View className="flex-row items-center gap-2.5">
             <TextInput accessibilityLabel="Написать сообщение" value={draft} onChangeText={setDraft}
               placeholder="Написать сообщение" placeholderTextColor="#526052" maxLength={1000}
-              onSubmitEditing={send} returnKeyType="send" className="h-[52px] min-w-0 flex-1 rounded-input border border-line bg-white px-3.5 font-sans text-[15px] text-ink focus:border-green" />
+              onSubmitEditing={send} returnKeyType="send" className="h-[52px] min-w-0 flex-1 rounded-input bg-white px-3.5 font-sans text-[15px] text-ink web:focus:ring-2 web:focus:ring-green web:outline-none" />
             <IconButton label="Отправить сообщение" primary disabled={busy || !draft.trim()} onPress={send}><Send /></IconButton>
           </View>
         </View>}

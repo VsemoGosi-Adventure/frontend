@@ -4,14 +4,14 @@ import {
   useFonts, GolosText_400Regular, GolosText_500Medium, GolosText_600SemiBold, GolosText_700Bold, GolosText_800ExtraBold,
 } from '@expo-google-fonts/golos-text';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
+import { createNavigationContainerRef, getFocusedRouteNameFromRoute, NavigationContainer, StackActions } from '@react-navigation/native';
 import type { LinkingOptions } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import { Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider } from './navigation/AppSession';
-import { BottomBar } from './navigation/BottomBar';
+import { BottomBar, type MainTab } from './navigation/BottomBar';
 import { PushNotifications } from './navigation/PushNotifications';
 import type { MainTabParamList, RootStackParamList } from './navigation/types';
 import { AvatarPickerScreen, LoginScreen, OnboardingBioScreen, OnboardingInterestsScreen, OnboardingNameScreen, RegisterScreen, WelcomeScreen } from './screens/AuthScreens';
@@ -37,7 +37,7 @@ const linking: LinkingOptions<RootStackParamList> = {
 
 function MainTabs() {
   return (
-    <Tabs.Navigator screenOptions={{ headerShown: false }} tabBar={(props) => <BottomBar {...props} />}>
+    <Tabs.Navigator screenOptions={{ headerShown: false }} tabBar={() => null}>
       <Tabs.Screen name="Explore" component={ExploreScreen} />
       <Tabs.Screen name="Chats" component={ChatsScreen} />
       <Tabs.Screen name="Notifications" component={NotificationsScreen} />
@@ -48,13 +48,29 @@ function MainTabs() {
 
 function Router() {
   const [ready, setReady] = useState(false);
+  const [activeTab, setActiveTab] = useState<string>();
+  const syncTab = useCallback(() => {
+    const main = navigationRef.getRootState()?.routes.find((route) => route.name === 'Main');
+    setActiveTab(main ? getFocusedRouteNameFromRoute(main) ?? 'Explore' : undefined);
+  }, []);
+  const selectTab = useCallback((screen: MainTab) => {
+    if (!navigationRef.isReady()) return;
+    const state = navigationRef.getRootState();
+    if (!state) return;
+    if (state.routes[state.index].name !== 'Main' && state.routes.some(({ name }) => name === 'Main')) {
+      navigationRef.dispatch(StackActions.popTo('Main', { screen }));
+    } else {
+      navigationRef.navigate('Main', { screen });
+    }
+  }, []);
   const openMeeting = useCallback((id: string) => {
     if (navigationRef.isReady()) navigationRef.navigate('MeetingOpen', { id });
   }, []);
   return (
     <>
     <PushNotifications ready={ready} onOpenMeeting={openMeeting} />
-    <NavigationContainer ref={navigationRef} onReady={() => setReady(true)} linking={linking} documentTitle={{ formatter: () => 'Авантюра' }}>
+    <NavigationContainer ref={navigationRef} onReady={() => { syncTab(); setReady(true); }} onStateChange={syncTab}
+      linking={linking} documentTitle={{ formatter: () => 'Авантюра' }}>
       <Stack.Navigator screenOptions={{ headerShown: false, animation: 'none' }} initialRouteName="Welcome">
         <Stack.Screen name="Welcome" component={WelcomeScreen} />
         <Stack.Screen name="Register" component={RegisterScreen} />
@@ -83,6 +99,7 @@ function Router() {
         <Stack.Screen name="MeetingOpen" component={MeetingOpenScreen} />
       </Stack.Navigator>
     </NavigationContainer>
+    {ready ? <BottomBar activeTab={activeTab} onSelect={selectTab} /> : null}
     </>
   );
 }
