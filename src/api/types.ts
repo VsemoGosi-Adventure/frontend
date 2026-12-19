@@ -8,6 +8,7 @@ export interface Meeting {
   time: string;
   title: string;
   area: string;
+  approximateLocation: { latitude: number; longitude: number };
   distance: string;
   distanceKm: number;
   host: string;

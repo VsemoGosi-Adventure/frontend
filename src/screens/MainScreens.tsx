@@ -6,7 +6,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { adventureApi } from '../api';
 import type { EventChat, Meeting, MeetingId, NotificationItem } from '../api/types';
 import { Action, ActionLink, Avatar, Choice, Feedback, Heading, Hint, IconButton, Paragraph, Row, Skeleton, StatusPanel } from '../components/MobileUI';
-import { NearbyMap } from '../components/MapArt';
+import { NearbyMap } from '../components/NearbyMap';
 import { Screen } from '../components/ui';
 import { useResource } from '../hooks/useResource';
 import { useSession } from '../navigation/AppSession';
@@ -123,6 +123,13 @@ export function ExploreScreen({ navigation }: TabProps<'Explore'>) {
         {error ? <View className="my-5"><StatusPanel title="Не удалось загрузить встречи" description="Проверьте интернет и повторите попытку." icon={<AreaIcon />}>
           <Action label="Повторить" onPress={retry} />
         </StatusPanel></View> : null}
+        {data && !list ? (
+          <View className="mt-[7px]">
+            <NearbyMap district={district} meetings={meetings} onMeeting={open}
+              onLocation={() => root?.navigate(locationAllowed ? 'District' : 'LocationSettings')} />
+            <Text className="mt-2 font-sans text-xs leading-4 text-muted">Показаны приблизительные районы</Text>
+          </View>
+        ) : null}
         {data && !featured ? <View className="my-8"><StatusPanel title={'В пределах ' + filters.radius + ' км нет встреч'}
           description="Расширьте радиус или уберите часть фильтров." icon={<AreaIcon />}>
           {filters.radius !== 10 ? <Action label="Искать в радиусе 10 км" onPress={() => setFilters({ ...filters, radius: 10 })} /> : null}
@@ -130,13 +137,8 @@ export function ExploreScreen({ navigation }: TabProps<'Explore'>) {
         </StatusPanel></View> : null}
         {featured ? <>
           {list ? <Paragraph className="mb-4 mt-4 text-[13px]">{filters.sort === 'time' ? 'По времени начала' : 'По близости и интересам'}</Paragraph> :
-            <View className="mt-[7px]">
-              <NearbyMap meetings={meetings.map((item) => item.id)} onMeeting={open}
-                onLocation={() => root?.navigate(locationAllowed ? 'District' : 'LocationSettings')} />
-              <Text className="mt-2 font-sans text-xs leading-4 text-muted">Показаны приблизительные районы</Text>
-              {profile ? <View className="mb-3 mt-[19px]"><SectionTitle>Ближайшая встреча</SectionTitle></View> :
-                <View className="my-3"><Hint title="Режим гостя" detail="Встречи отсортированы по расстоянию и времени." icon={<InfoIcon />} /></View>}
-            </View>}
+            profile ? <View className="mb-3 mt-[19px]"><SectionTitle>Ближайшая встреча</SectionTitle></View> :
+              <View className="my-3"><Hint title="Режим гостя" detail="Встречи отсортированы по расстоянию и времени." icon={<InfoIcon />} /></View>}
           <FeaturedMeeting meeting={featured} onPress={() => open(featured.id)} />
           {list ? <View className="mt-3 gap-3">
             {others.map((meeting) => <MeetingResult key={meeting.id} meeting={meeting} onPress={() => open(meeting.id)} />)}

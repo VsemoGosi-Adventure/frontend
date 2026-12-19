@@ -1,9 +1,12 @@
 import type { AdventureApi, ChatMessage, EventChat, Meeting, MeetingId, NotificationItem, Profile } from '../types';
 
 const meetings: Meeting[] = [
-  { id: 'coffee', category: 'Кофе', time: '18:30', title: 'Кофе без планов', area: 'Чистые пруды', distance: '7 мин', distanceKm: 0.6, host: 'Аня', access: 'joined', participants: 4, capacity: 6 },
-  { id: 'games', category: 'Настолки', time: '19:00', title: 'Настолки после работы', area: 'Покровка', distance: '12 мин', distanceKm: 1.4, host: 'Марк', access: 'request', participants: 5, capacity: 8 },
-  { id: 'jazz', category: 'Музыка', time: '19:30', title: 'Джаз во дворе', area: 'Басманный район', distance: '15 мин', distanceKm: 2, host: 'Лена', access: 'open', participants: 1, capacity: 6 },
+  { id: 'coffee', category: 'Кофе', time: '18:30', title: 'Кофе без планов', area: 'Чистые пруды', distance: '7 мин', distanceKm: 0.6, host: 'Аня', access: 'joined', participants: 4, capacity: 6,
+    approximateLocation: { latitude: 55.7602, longitude: 37.6438 } },
+  { id: 'games', category: 'Настолки', time: '19:00', title: 'Настолки после работы', area: 'Покровка', distance: '12 мин', distanceKm: 1.4, host: 'Марк', access: 'request', participants: 5, capacity: 8,
+    approximateLocation: { latitude: 55.7578, longitude: 37.6496 } },
+  { id: 'jazz', category: 'Музыка', time: '19:30', title: 'Джаз во дворе', area: 'Басманный район', distance: '15 мин', distanceKm: 2, host: 'Лена', access: 'open', participants: 1, capacity: 6,
+    approximateLocation: { latitude: 55.763, longitude: 37.653 } },
 ];
 
 const conversations: Record<MeetingId, ChatMessage[]> = {
