@@ -221,9 +221,11 @@ export function createPersonalApi(baseUrl: string) {
       // Confirm the session before opening a socket. Browser WebSockets cannot set Authorization.
       await authorized(current, '/v1/profile', 'GET');
       if (session !== current || current.closing) throw new ApiError(401);
-      const url = new URL(base ? base + path : path, base || globalThis.location?.origin);
-      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-      return new WebSocket(url.toString(), ['adventure.v1', 'bearer.' + current.accessToken]);
+      const location = globalThis.location?.origin;
+      const socketBase = /^https?:\/\//.test(base) ? base : location && (!base || base.startsWith('/')) ? location + base : undefined;
+      if (!socketBase) throw new Error('Для WebSocket нужен адрес API');
+      const url = socketBase.replace(/^http(s?):/, 'ws$1:') + path;
+      return new WebSocket(url, ['adventure.v1', 'bearer.' + current.accessToken]);
     },
   };
 }
