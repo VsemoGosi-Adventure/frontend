@@ -54,12 +54,13 @@ export function LocationPermissionScreen({ navigation }: Props<'LocationPermissi
 }
 
 export function DistrictScreen({ navigation, route }: Props<'District'>) {
-  const { profile, district, setDistrict, setPosition } = useSession();
+  const { profile, district, setDistrict, setPosition, setLocationAllowed } = useSession();
   const [selected, setSelected] = useState<District>(district);
   const { busy, error, run } = usePendingAction('Не удалось сохранить район. Попробуйте ещё раз.');
   const confirm = () => void run(async () => {
     if (profile) await adventureApi.setProfileLocation(null);
     setDistrict(selected);
+    setLocationAllowed(false);
     setPosition(null);
     if (route.params?.onboarding || !navigation.canGoBack()) navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
     else navigation.goBack();
@@ -110,7 +111,7 @@ export function FiltersScreen({ navigation }: Props<'Filters'>) {
     : defaultInterestCatalog.map(([slug, name], index) => ({ id: index + 1, slug, name })), [profile]);
   const catalog = useResource(loadCatalog);
   return <FormPage onBack={() => navigation.canGoBack() ? navigation.goBack() : navigation.replace('Main')} footer={<>
-    <Action label="Показать встречи" onPress={() => { setFilters(draft); navigation.navigate('Main', { screen: 'Explore' }); }} />
+    <Action label="Показать встречи" onPress={() => { setFilters(draft); navigation.popTo('Main', { screen: 'Explore' }); }} />
     <Action tone="secondary" label="Сбросить фильтры" onPress={() => setDraft(defaultFilters)} />
   </>}>
     <FormIntro title="Фильтры" />
@@ -206,10 +207,11 @@ export function LocationSettingsScreen({ navigation }: Props<'LocationSettings'>
             if (profile) await adventureApi.setProfileLocation(position);
             setPosition(position);
             close();
-          }
+          } else setPosition(null);
         })} />
       {profile ? <ActionLink label="Отключить пинги по геолокации" onPress={() => void run(async () => {
         await adventureApi.setProfileLocation(null);
+        setLocationAllowed(false);
         setPosition(null);
         close();
       })} /> : null}
@@ -225,7 +227,7 @@ export function NotificationSettingsScreen({ navigation }: Props<'NotificationSe
   const { error, run } = usePendingAction('Не удалось открыть системные настройки.');
   return <FormPage onBack={() => navigation.goBack()} footer={<>
     {Platform.OS !== 'web' ? <Action label="Открыть настройки телефона" tone="secondary" onPress={() => void run(() => Linking.openSettings())} /> : null}
-    <Action label="Открыть уведомления" onPress={() => navigation.navigate('Main', { screen: 'Notifications' })} />
+    <Action label="Открыть уведомления" onPress={() => navigation.popTo('Main', { screen: 'Notifications' })} />
   </>}>
     <FormIntro title="Уведомления" description="Управляйте оповещениями в настройках телефона." />
     <View className="mt-6 gap-2">

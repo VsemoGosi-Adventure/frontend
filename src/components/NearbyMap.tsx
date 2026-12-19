@@ -9,10 +9,10 @@ const markerPositions: Record<string, string | undefined> = {
   jazz: 'left-[72%] top-[38.6%]',
 };
 
-export function NearbyMap({ center, meetings, onMeeting, onLocation }: NearbyMapProps) {
+export function NearbyMap({ center, userPosition, meetings, onMeeting, onLocation }: NearbyMapProps) {
   const live = meetings.some(({ id }) => !markerPositions[id]);
   return (
-    <NearbyMapFrame onLocation={onLocation}>
+    <NearbyMapFrame onLocation={onLocation} hasPosition={false}>
       {live ? <Text className="absolute left-3 top-3 text-xs text-muted">Схема расположения встреч</Text> : <>
       <Streets width="100%" height="100%" preserveAspectRatio="none" />
       <Text className="absolute left-[56%] top-[9.5%] font-medium text-[11px] text-green">Чистые пруды</Text>
@@ -31,11 +31,15 @@ export function NearbyMap({ center, meetings, onMeeting, onLocation }: NearbyMap
           <Pressable key={id} accessibilityRole="button" accessibilityLabel={'Открыть встречу «' + title + '»'}
             onPress={() => onMeeting(id)}
             style={demoPosition ? undefined : { left: `${Math.max(3, Math.min(87, 45 + longitudeOffset * 500))}%`, top: `${Math.max(9, Math.min(83, 44 - latitudeOffset * 720))}%` }}
-            className={'absolute h-12 w-12 items-center justify-center rounded-input focus-visible:border focus-visible:border-green ' + (demoPosition ?? '')}>
+            className={'absolute h-12 w-12 items-center justify-center rounded-input web:focus-visible:ring-2 web:focus-visible:ring-green ' + (demoPosition ?? '')}>
             {Icon ? <Icon /> : <View className="h-5 w-5 rounded-full border-2 border-white bg-green" />}
           </Pressable>
         );
       })}
+      {userPosition ? <View accessibilityRole="image" accessibilityLabel="Вы здесь" pointerEvents="none"
+        className="absolute left-1/2 top-1/2 -ml-3 -mt-3 h-6 w-6 items-center justify-center rounded-full bg-white">
+        <View className="h-4 w-4 rounded-full bg-blue-600" />
+      </View> : null}
     </NearbyMapFrame>
   );
 }

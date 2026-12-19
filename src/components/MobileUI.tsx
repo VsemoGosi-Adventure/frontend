@@ -26,7 +26,7 @@ export function IconButton({ label, onPress, children, primary = false, disabled
 }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled}
-      onPress={onPress} className={'h-12 w-12 items-center justify-center rounded-input border focus-visible:border-green ' + (primary ? 'border-lime bg-lime' : 'border-line bg-white') + (disabled ? ' opacity-50' : '')}>
+      onPress={onPress} className={'h-12 w-12 items-center justify-center rounded-input web:focus-visible:ring-2 web:focus-visible:ring-green ' + (primary ? 'bg-lime' : 'bg-white') + (disabled ? ' opacity-50' : '')}>
       {children}
     </Pressable>
   );
@@ -35,10 +35,10 @@ export function IconButton({ label, onPress, children, primary = false, disabled
 export function Action({ label, onPress, tone = 'primary', busy = false, tall = false, disabled = false }: {
   label: string; onPress: () => void; tone?: 'primary' | 'secondary' | 'danger'; busy?: boolean; tall?: boolean; disabled?: boolean;
 }) {
-  const tones = { primary: 'border-lime bg-lime', secondary: 'border-line bg-white', danger: 'border-warm bg-warm' };
+  const tones = { primary: 'bg-lime', secondary: 'bg-white', danger: 'bg-warm' };
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ busy, disabled: busy || disabled }} disabled={busy || disabled}
-      onPress={onPress} className={'items-center justify-center rounded-card border px-3 focus-visible:border-green ' + (tall ? 'h-14 ' : 'h-[52px] ') + tones[tone] + (busy || disabled ? ' opacity-60' : '')}>
+      onPress={onPress} className={'items-center justify-center rounded-card px-4 py-2 web:focus-visible:ring-2 web:focus-visible:ring-green ' + (tall ? 'min-h-14 ' : 'min-h-[52px] ') + tones[tone] + (busy || disabled ? ' opacity-60' : '')}>
       <Text className={'text-center font-medium text-[15px] ' + (tone === 'danger' ? 'text-rust' : 'text-ink')}>{busy ? 'Подождите…' : label}</Text>
     </Pressable>
   );
@@ -46,7 +46,7 @@ export function Action({ label, onPress, tone = 'primary', busy = false, tall = 
 
 export function ActionLink({ label, onPress, centered = false }: { label: string; onPress: () => void; centered?: boolean }) {
   return <Pressable accessibilityRole="button" onPress={onPress}
-    className={'min-h-12 justify-center rounded-input focus-visible:border focus-visible:border-green ' + (centered ? 'items-center' : 'self-start')}>
+    className={'min-h-12 justify-center rounded-input web:focus-visible:ring-2 web:focus-visible:ring-green ' + (centered ? 'items-center' : 'self-start')}>
     <Text className="font-medium text-[15px] text-green">{label}</Text>
   </Pressable>;
 }
@@ -87,12 +87,12 @@ export function Field({ label, error, password, multiline, className = '', ...in
   return (
     <View className={'gap-[5px] ' + className}>
       <Text className="font-medium text-[13px] leading-[18px] text-ink">{label}</Text>
-      <View className={'flex-row items-center rounded-input border bg-white focus-within:border-green ' + (error ? 'border-rust ' : 'border-line ') + (multiline ? 'min-h-24' : 'min-h-[54px]')}>
+      <View className={'flex-row items-center rounded-input web:focus-within:ring-2 web:focus-within:ring-green ' + (error ? 'bg-warm ' : 'bg-white ') + (multiline ? 'min-h-24' : 'min-h-[54px]')}>
         <TextInput {...input} accessibilityLabel={label} multiline={multiline} secureTextEntry={password && !revealed}
           placeholderTextColor="#526052" textAlignVertical={multiline ? 'top' : 'center'}
-          className={'min-w-0 flex-1 px-[14px] font-sans text-[15px] text-ink ' + (multiline ? 'min-h-24 py-3.5' : 'h-[52px]')} />
+          className={'min-w-0 flex-1 px-[14px] font-sans text-[15px] text-ink web:outline-none ' + (multiline ? 'min-h-24 py-3.5' : 'h-[52px]')} />
         {password ? <Pressable accessibilityRole="button" accessibilityLabel={revealed ? 'Скрыть пароль' : 'Показать пароль'}
-          onPress={() => setRevealed(!revealed)} className="h-12 w-12 items-center justify-center rounded-input focus-visible:border focus-visible:border-green"><Eye /></Pressable> : null}
+          onPress={() => setRevealed(!revealed)} className="h-12 w-12 items-center justify-center rounded-input web:focus-visible:ring-2 web:focus-visible:ring-green"><Eye /></Pressable> : null}
       </View>
       {error ? <Feedback>{error}</Feedback> : null}
     </View>
@@ -124,9 +124,9 @@ export function Row({ title, detail, icon, unread, highlight, onPress }: {
       {unread ? <View className="absolute right-[14px] top-[13px] h-2 w-2 rounded-full bg-green" /> : null}
     </>
   );
-  const classes = 'min-h-[68px] flex-row items-center gap-3 rounded-card border border-line bg-white px-2.5 py-2';
+  const classes = 'min-h-[68px] flex-row items-center gap-3 rounded-card bg-white px-3 py-2.5';
   return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={unread ? title + ', непрочитано. ' + (detail ?? '') : undefined}
-    onPress={onPress} className={classes + ' focus-visible:border-green'}>{inner}</Pressable> : <View className={classes}>{inner}</View>;
+    onPress={onPress} className={classes + ' web:focus-visible:ring-2 web:focus-visible:ring-green'}>{inner}</Pressable> : <View className={classes}>{inner}</View>;
 }
 
 export function Hint({ title, detail, icon }: { title: string; detail: string; icon: ReactNode }) {
@@ -147,8 +147,8 @@ export function Choice({ label, active, onPress, icon, check = false, disabled =
   return (
     <Pressable accessibilityRole={check ? 'checkbox' : 'button'} aria-checked={check ? active : undefined}
       accessibilityState={check ? { checked: active, disabled } : { selected: active, disabled }} disabled={disabled} onPress={onPress}
-      className="min-h-12 justify-center rounded-input focus-visible:border focus-visible:border-green">
-      <View className={'min-h-[38px] flex-row items-center justify-center gap-1.5 rounded-input border px-4 ' + (active ? 'border-lime bg-lime' : 'border-line bg-white')}>
+      className="min-h-12 justify-center rounded-input web:focus-visible:ring-2 web:focus-visible:ring-green">
+      <View className={'min-h-[38px] flex-row items-center justify-center gap-1.5 rounded-input px-3 ' + (active ? 'bg-lime' : 'bg-white')}>
         {check && active ? <Check width={14} height={14} /> : icon}
         <Text className="font-medium text-[13px] text-ink">{label}</Text>
       </View>

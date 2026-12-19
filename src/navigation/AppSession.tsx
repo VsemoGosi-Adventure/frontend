@@ -19,7 +19,7 @@ interface Session {
   setPosition: (position: Coordinates | null) => void;
   filters: Filters;
   setFilters: (filters: Filters) => void;
-  locationAllowed: boolean;
+  locationAllowed: boolean | null;
   setLocationAllowed: (allowed: boolean) => void;
 }
 
@@ -31,7 +31,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [district, setDistrict] = useState<District>('Чистые пруды');
   const [position, setPosition] = useState<Coordinates | null>(null);
   const [filters, setFilters] = useState(defaultFilters);
-  const [locationAllowed, setLocationAllowed] = useState(false);
+  const [locationAllowed, setLocationAllowed] = useState<boolean | null>(null);
 
   function setProfile(value: Profile | null) {
     setAvatarDraft(undefined);

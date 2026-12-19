@@ -1,6 +1,6 @@
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import type { MainTabParamList } from './types';
 import MapActive from '../../assets/figma/mobile/ic_map_active.svg';
 import MapDefault from '../../assets/figma/mobile/ic_map_default.svg';
 import ChatActive from '../../assets/figma/mobile/ic_chats_active.svg';
@@ -17,23 +17,21 @@ const tabs = {
   Profile: { label: 'Профиль', active: ProfileActive, inactive: ProfileDefault },
 };
 
-export function BottomBar({ state, navigation }: BottomTabBarProps) {
+export type MainTab = keyof MainTabParamList;
+
+export function BottomBar({ activeTab, onSelect }: { activeTab?: string; onSelect: (tab: MainTab) => void }) {
   return (
-    <SafeAreaView edges={['bottom']} className="border-t border-line bg-white web:pb-6">
-      <View accessibilityRole="tablist" className="h-[66px] flex-row gap-0.5 px-1 pt-2">
-        {state.routes.map((route, index) => {
-          const tab = tabs[route.name as keyof typeof tabs];
-          const active = state.index === index;
+    <SafeAreaView edges={['bottom']} className="bg-white web:pb-3">
+      <View accessibilityRole="tablist" className="min-h-[58px] flex-row gap-1 px-2 py-1.5">
+        {(Object.keys(tabs) as MainTab[]).map((name) => {
+          const tab = tabs[name];
+          const active = activeTab === name;
           const Icon = active ? tab.active : tab.inactive;
-          function select() {
-            const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-            if (!active && !event.defaultPrevented) navigation.navigate(route.name);
-          }
 
           return (
-            <Pressable key={route.key} accessibilityRole="tab" aria-selected={active} accessibilityState={{ selected: active }}
-              accessibilityLabel={tab.label} onPress={select}
-              className="min-w-0 flex-1 items-center justify-center gap-[3px] rounded-input focus-visible:border focus-visible:border-green">
+            <Pressable key={name} accessibilityRole="tab" aria-selected={active} accessibilityState={{ selected: active }}
+              accessibilityLabel={tab.label} onPress={() => onSelect(name)}
+              className="min-w-0 flex-1 items-center justify-center gap-[3px] rounded-input focus-visible:bg-soft web:focus-visible:ring-2 web:focus-visible:ring-green">
               <View className={'h-7 w-12 items-center justify-center rounded-xl ' + (active ? 'bg-lime' : '')}><Icon /></View>
               <Text numberOfLines={1} className={'text-center text-[11px] leading-[15px] ' + (active ? 'font-bold text-ink' : 'font-sans text-muted')}>{tab.label}</Text>
             </Pressable>
