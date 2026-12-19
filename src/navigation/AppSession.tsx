@@ -3,8 +3,6 @@ import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { adventureApi } from '../api';
 import type { District, MeetingId, Profile, ProfileChanges, Radius } from '../api/types';
 
-export const interests = ['Кофе', 'Настолки', 'Прогулки', 'Спорт', 'Музыка', 'Кино', 'Книги', 'Выставки'];
-
 export type Filters = { categories: string[]; radius: Radius; sort: 'nearby' | 'time' };
 
 export const defaultFilters: Filters = { categories: [], radius: 3, sort: 'nearby' };

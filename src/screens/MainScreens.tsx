@@ -253,37 +253,28 @@ export function NotificationsScreen({ navigation }: TabProps<'Notifications'>) {
 export function ProfileScreen({ navigation }: TabProps<'Profile'>) {
   const root = navigation.getParent<RootNav>();
   const { profile, district, setAvatarDraft } = useSession();
-  const username = profile?.username;
-  const fetchProfile = useCallback(() => username ? adventureApi.getProfile(username) : Promise.resolve(null), [username]);
-  const { data, loading, error, retry } = useResource(fetchProfile);
 
   return <Screen scroll withBottomInset={false}>
     <View className="px-5 pt-[17px]">
       <Heading>Профиль</Heading>
       <View className="mt-[30px]">
         {!profile ? <GuestGate navigation={root} title="Ваш профиль" /> : <>
-          {loading && !data ? <Skeleton label="Загружаем профиль" /> : null}
-          {error ? <StatusPanel title="Не удалось загрузить профиль" description="Проверьте интернет и повторите попытку.">
-            <Action label="Повторить" onPress={retry} />
-          </StatusPanel> : null}
-          {data ? <>
-            <View className="min-h-[120px] flex-row items-start gap-4 rounded-[20px] bg-green px-3.5 py-[18px]">
-              <Avatar value={profile.avatar} />
-              <View className="min-w-0 flex-1 gap-1 pt-1">
-                <Text className="font-bold text-[25px] leading-[30px] text-white">{profile.name || profile.username}</Text>
-                <Text className="font-sans text-sm leading-[19px] text-white">@{profile.username}</Text>
-              </View>
+          <View className="min-h-[120px] flex-row items-start gap-4 rounded-[20px] bg-green px-3.5 py-[18px]">
+            <Avatar value={profile.avatar} />
+            <View className="min-w-0 flex-1 gap-1 pt-1">
+              <Text className="font-bold text-[25px] leading-[30px] text-white">{profile.name || profile.username}</Text>
+              <Text className="font-sans text-sm leading-[19px] text-white">@{profile.username}</Text>
             </View>
-            <View className="mt-[19px] gap-2.5">
-              <Row title="Редактировать профиль" detail="Имя, фото и о себе" icon={<EditIcon />}
-                onPress={() => { setAvatarDraft(undefined); root?.navigate('EditProfile'); }} />
-              <Row title="Мои интересы" detail={profile.interests.join(', ') || 'Добавьте интересы'} icon={<HeartIcon />}
-                onPress={() => root?.navigate('EditInterests')} />
-              <Row title="Геолокация" detail={district} icon={<LocateIcon />} onPress={() => root?.navigate('LocationSettings')} />
-              <Row title="Уведомления" detail="Пинги, встречи, сообщения" icon={<SettingsBell />} onPress={() => root?.navigate('NotificationSettings')} />
-            </View>
-            <View className="mt-9"><Row title="Выйти из аккаунта" icon={<LogoutIcon />} onPress={() => root?.navigate('Logout')} /></View>
-          </> : null}
+          </View>
+          <View className="mt-[19px] gap-2.5">
+            <Row title="Редактировать профиль" detail="Имя, фото и о себе" icon={<EditIcon />}
+              onPress={() => { setAvatarDraft(undefined); root?.navigate('EditProfile'); }} />
+            <Row title="Мои интересы" detail={profile.interests.map(({ name }) => name).join(', ') || 'Добавьте интересы'} icon={<HeartIcon />}
+              onPress={() => root?.navigate('EditInterests')} />
+            <Row title="Геолокация" detail={district} icon={<LocateIcon />} onPress={() => root?.navigate('LocationSettings')} />
+            <Row title="Уведомления" detail="Пинги, встречи, сообщения" icon={<SettingsBell />} onPress={() => root?.navigate('NotificationSettings')} />
+          </View>
+          <View className="mt-9"><Row title="Выйти из аккаунта" icon={<LogoutIcon />} onPress={() => root?.navigate('Logout')} /></View>
         </>}
       </View>
     </View>
