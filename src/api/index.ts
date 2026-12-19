@@ -1,8 +1,10 @@
 import type { AdventureApi } from './types';
 import { mockAdventureApi } from './mocks/adventure';
 import { createPersonalApi } from './personal';
+import { createLiveApi } from './live';
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
-export const adventureApi: AdventureApi = apiUrl
-  ? { ...mockAdventureApi, ...createPersonalApi(apiUrl) }
+const transport = apiUrl ? createPersonalApi(apiUrl) : undefined;
+export const adventureApi: AdventureApi = transport
+  ? { ...transport.personal, ...createLiveApi(transport) }
   : mockAdventureApi;

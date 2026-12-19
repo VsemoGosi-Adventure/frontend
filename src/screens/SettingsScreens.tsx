@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { requestForegroundPermissionsAsync } from 'expo-location';
+import { getCurrentPositionAsync, requestForegroundPermissionsAsync } from 'expo-location';
 import { adventureApi } from '../api';
 import type { District, Radius } from '../api/types';
 import { Action, ActionLink, Avatar, Choice, Feedback, Field, FormIntro, FormPage, Hint, Paragraph, Row, Skeleton, StatusPanel } from '../components/MobileUI';
@@ -9,6 +9,7 @@ import { AreaIllustration } from '../components/MapArt';
 import { usePendingAction } from '../hooks/usePendingAction';
 import { useResource } from '../hooks/useResource';
 import { defaultFilters, useSession } from '../navigation/AppSession';
+import { useNearbyQuery } from '../navigation/useNearbyQuery';
 import type { RootStackParamList } from '../navigation/types';
 import { InterestChoices, useInterestCatalog } from './AuthScreens';
 import { MeetingResult } from './MainScreens';
@@ -24,13 +25,19 @@ import Check from '../../assets/figma/mobile/check.svg';
 type Props<T extends keyof RootStackParamList> = NativeStackScreenProps<RootStackParamList, T>;
 
 export function LocationPermissionScreen({ navigation }: Props<'LocationPermission'>) {
-  const { setLocationAllowed } = useSession();
+  const { profile, setLocationAllowed, setPosition } = useSession();
   const { busy, error, setError, run } = usePendingAction('Не удалось получить разрешение. Можно выбрать район вручную.');
   function request() {
     void run(async () => {
       const result = await requestForegroundPermissionsAsync();
       setLocationAllowed(result.granted);
-      if (result.granted) navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
+      if (result.granted) {
+        const { coords } = await getCurrentPositionAsync();
+        const position = { latitude: coords.latitude, longitude: coords.longitude };
+        if (profile) await adventureApi.setProfileLocation(position);
+        setPosition(position);
+        navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
+      }
       else setError('Доступ к геолокации выключен. Выберите район вручную.');
     });
   }
@@ -39,21 +46,27 @@ export function LocationPermissionScreen({ navigation }: Props<'LocationPermissi
     <Action label="Разрешить геолокацию" busy={busy} onPress={request} />
     <Action label="Выбрать район вручную" tone="secondary" onPress={() => navigation.navigate('District', { onboarding: true })} />
   </>}>
-    <FormIntro context="Геолокация" title="Встречи рядом" description="Разреши доступ к геолокации, чтобы видеть ближайшие встречи и получать подходящие пинги." />
+    <FormIntro context="Геолокация" title="Встречи рядом" description="Разреши доступ, чтобы искать встречи поблизости. Для пингов сервер использует приблизительные координаты в течение 24 часов. Можно выбрать район вручную." />
     <View className="mt-8"><AreaIllustration variant="location" /></View>
   </FormPage>;
 }
 
 export function DistrictScreen({ navigation, route }: Props<'District'>) {
-  const { district, setDistrict } = useSession();
+  const { profile, district, setDistrict, setPosition } = useSession();
   const [selected, setSelected] = useState<District>(district);
-  function confirm() {
+  const { busy, error, run } = usePendingAction('Не удалось сохранить район. Попробуйте ещё раз.');
+  const confirm = () => void run(async () => {
+    if (profile) await adventureApi.setProfileLocation(null);
     setDistrict(selected);
+    setPosition(null);
     if (route.params?.onboarding || !navigation.canGoBack()) navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
     else navigation.goBack();
-  }
+  });
   return <FormPage onBack={() => navigation.canGoBack() ? navigation.goBack() : navigation.replace('Main')}
-    footer={<Action label="Показать встречи" onPress={confirm} />}>
+    footer={<>
+      {error ? <Feedback>{error}</Feedback> : null}
+      <Action label="Показать встречи" onPress={confirm} busy={busy} />
+    </>}>
     <FormIntro title="Выберите район" description="Будем показывать встречи в этом районе." />
     <View className="mt-8"><AreaIllustration variant="district" /></View>
     <View className="mt-4 gap-2">
@@ -66,7 +79,9 @@ export function DistrictScreen({ navigation, route }: Props<'District'>) {
 }
 
 export function SearchScreen({ navigation }: Props<'Search'>) {
-  const { data, loading, error, retry } = useResource(adventureApi.getMeetings);
+  const nearby = useNearbyQuery();
+  const load = useCallback(() => adventureApi.getMeetings(nearby), [nearby]);
+  const { data, loading, error, retry } = useResource(load);
   const [query, setQuery] = useState('');
   const term = query.trim().toLowerCase();
   const matches = data?.filter((meeting) => (meeting.title + ' ' + meeting.category).toLowerCase().includes(term));
@@ -96,7 +111,7 @@ export function FiltersScreen({ navigation }: Props<'Filters'>) {
     <View className="mt-8 gap-2">
       <Text accessibilityRole="header" className="font-bold text-[21px] text-ink">Интересы</Text>
       <View className="flex-row flex-wrap gap-2">
-        {['Кофе', 'Настолки', 'Музыка', 'Спорт', 'Прогулки', 'Выставки'].map((label) => {
+        {['Кофе', 'Настолки', 'Музыка', 'Спорт', 'Прогулки', 'Выставки', 'Кино', 'Книги', 'Без категории'].map((label) => {
           const active = draft.categories.includes(label);
           return <Choice key={label} label={label} active={active} onPress={() => setDraft((current) => ({ ...current,
             categories: active ? current.categories.filter((item) => item !== label) : [...current.categories, label],
@@ -158,14 +173,29 @@ export function EditInterestsScreen({ navigation }: Props<'EditInterests'>) {
 }
 
 export function LocationSettingsScreen({ navigation }: Props<'LocationSettings'>) {
-  const { locationAllowed, setLocationAllowed } = useSession();
+  const { profile, locationAllowed, setLocationAllowed, setPosition } = useSession();
   const { busy, error, run } = usePendingAction('Не удалось получить разрешение. Выберите район вручную.');
   const close = () => navigation.canGoBack() ? navigation.goBack() : navigation.replace('Main');
   return <FormPage onBack={close} footer={<Action label="Готово" onPress={close} />}>
-    <FormIntro title="Геолокация" description="Авантюра показывает примерные районы встреч до вступления." />
+    <FormIntro title="Геолокация" description="Для встреч рядом используются координаты устройства. Сервер сопоставляет приблизительные координаты для пингов в течение 24 часов." />
     <View className="mt-7 gap-3">
       <Row title={busy ? 'Проверяем разрешение…' : 'Использовать геолокацию'} detail="Нужна для пингов поблизости" icon={<Locate />}
-        onPress={() => void run(async () => { const result = await requestForegroundPermissionsAsync(); setLocationAllowed(result.granted); })} />
+        onPress={() => void run(async () => {
+          const result = await requestForegroundPermissionsAsync();
+          setLocationAllowed(result.granted);
+          if (result.granted) {
+            const { coords } = await getCurrentPositionAsync();
+            const position = { latitude: coords.latitude, longitude: coords.longitude };
+            if (profile) await adventureApi.setProfileLocation(position);
+            setPosition(position);
+            close();
+          }
+        })} />
+      {profile ? <ActionLink label="Отключить пинги по геолокации" onPress={() => void run(async () => {
+        await adventureApi.setProfileLocation(null);
+        setPosition(null);
+        close();
+      })} /> : null}
       <Row title="Выбрать район вручную" detail="Подходит для просмотра встреч" icon={<Pin />} onPress={() => navigation.navigate('District')} />
       <Hint title={locationAllowed ? 'Доступ включён' : 'Доступ выключен'}
         detail={locationAllowed ? 'Приложение может использовать геолокацию, пока открыто.' : 'Пинги по расстоянию появятся, когда разрешите доступ к геолокации.'} icon={<Info />} />

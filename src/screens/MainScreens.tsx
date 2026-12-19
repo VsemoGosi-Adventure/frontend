@@ -10,6 +10,7 @@ import { NearbyMap } from '../components/NearbyMap';
 import { Screen } from '../components/ui';
 import { useResource } from '../hooks/useResource';
 import { useSession } from '../navigation/AppSession';
+import { useNearbyQuery } from '../navigation/useNearbyQuery';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import Logo from '../../assets/figma/mobile/logo.svg';
 import SearchIcon from '../../assets/figma/mobile/ic_search.svg';
@@ -32,13 +33,13 @@ import Chevron from '../../assets/figma/mobile/chevron.svg';
 type TabProps<T extends keyof MainTabParamList> = BottomTabScreenProps<MainTabParamList, T>;
 type RootNav = NativeStackNavigationProp<RootStackParamList>;
 
-export const meetingImages = {
+export const meetingImages: Record<string, number | undefined> = {
   coffee: require('../../assets/figma/explore/meeting-image.jpg'),
   games: require('../../assets/figma/explore/meeting-image-2.jpg'),
   jazz: require('../../assets/figma/explore/meeting-image-3.jpg'),
 };
 
-const chatImages = {
+const chatImages: Record<string, number | undefined> = {
   coffee: require('../../assets/figma/chats/asset.jpg'),
   games: require('../../assets/figma/chats/asset-2.jpg'),
   jazz: require('../../assets/figma/chats/asset-3.jpg'),
@@ -64,10 +65,10 @@ export function MeetingResult({ meeting, onPress }: { meeting: Meeting; onPress:
   return (
     <Pressable accessibilityRole="button" onPress={onPress}
       className="min-h-[72px] flex-row items-center gap-3 rounded-card border border-line bg-white p-2 focus-visible:border-green">
-      <Image source={meetingImages[meeting.id]} className="!h-[52px] !w-11 rounded-[12px]" resizeMode="cover" />
+      {meetingImages[meeting.id] ? <Image source={meetingImages[meeting.id]} className="!h-[52px] !w-11 rounded-[12px]" resizeMode="cover" /> : <AreaIcon />}
       <View className="min-w-0 flex-1 gap-1">
         <Text numberOfLines={1} className="font-bold text-[15px] leading-5 text-ink">{meeting.title}</Text>
-        <Text className="font-sans text-[13px] leading-[17px] text-muted">{meeting.time} · {meeting.area} · {meeting.capacity - meeting.participants} мест</Text>
+        <Text className="font-sans text-[13px] leading-[17px] text-muted">{meeting.time} · {meeting.area} · {meeting.distance}</Text>
       </View>
       <Chevron />
     </Pressable>
@@ -81,23 +82,28 @@ function FeaturedMeeting({ meeting, onPress }: { meeting: Meeting; onPress: () =
       <View className="min-w-0 flex-1 justify-between gap-1 py-1 pl-1">
         <Text className="font-medium text-xs leading-[17px] text-lime">{meeting.time}{meeting.id === 'coffee' ? '  /  через 18 мин' : ''}</Text>
         <Text className="font-bold text-2xl leading-[26px] text-white">{meeting.id === 'coffee' ? 'Кофе без\nпланов' : meeting.title}</Text>
-        <Text className="font-sans text-xs leading-4 text-white">{meeting.capacity - meeting.participants} места · район в {meeting.distance}</Text>
+        <Text className="font-sans text-xs leading-4 text-white">{meeting.area} · {meeting.distance}</Text>
       </View>
-      <Image source={meetingImages[meeting.id]} className="!h-[117px] !w-[36%] max-w-[140px] rounded-card" resizeMode="cover" />
+      {meetingImages[meeting.id] ? <Image source={meetingImages[meeting.id]} className="!h-[117px] !w-[36%] max-w-[140px] rounded-card" resizeMode="cover" /> : null}
     </Pressable>
   );
 }
 
 export function ExploreScreen({ navigation }: TabProps<'Explore'>) {
   const root = navigation.getParent<RootNav>();
-  const { profile, district, filters, setFilters, locationAllowed } = useSession();
-  const { data, loading, error, retry } = useResource(adventureApi.getMeetings);
+  const { profile, district, position, filters, setFilters } = useSession();
+  const query = useNearbyQuery();
+  const loadMeetings = useCallback(() => adventureApi.getMeetings(query), [query]);
+  const loadPings = useCallback(() => profile ? adventureApi.getNearbyPings(query) : Promise.resolve([]), [profile, query]);
+  const { data, loading, error, retry } = useResource(loadMeetings);
+  const pings = useResource(loadPings);
+  useFocusEffect(useCallback(() => { retry(); pings.retry(); }, [retry, pings.retry]));
   const [list, setList] = useState(false);
   const meetings = (data ?? []).filter((item) =>
     item.distanceKm <= filters.radius && (!filters.categories.length || filters.categories.includes(item.category)))
     .sort((a, b) => filters.sort === 'time'
-      ? a.time.localeCompare(b.time)
-      : Number(b.area === district) - Number(a.area === district) || a.distanceKm - b.distanceKm);
+      ? a.startsAt !== undefined && b.startsAt !== undefined ? a.startsAt - b.startsAt : a.time.localeCompare(b.time)
+      : a.distanceKm - b.distanceKm);
   const [featured, ...others] = meetings;
   const open = (id: MeetingId) => openMeeting(root, id);
   return (
@@ -109,7 +115,7 @@ export function ExploreScreen({ navigation }: TabProps<'Explore'>) {
           {!list ? <View className="mt-2"><IconButton label="Поиск встреч" onPress={() => root?.navigate('Search')}><SearchIcon /></IconButton></View> : null}
         </View>
         <View className="flex-row items-center justify-between gap-2">
-          <Text className="min-w-0 flex-1 font-sans text-[13px] leading-[18px] text-muted">{list ? district + ' и соседние районы' : 'Москва, ' + district}</Text>
+          <Text className="min-w-0 flex-1 font-sans text-[13px] leading-[18px] text-muted">{position ? 'Рядом со мной' : 'Москва, ' + district}</Text>
           <ActionLink label="Изменить район" onPress={() => root?.navigate('District')} />
         </View>
         {!list ? <Heading className="mt-[7px] text-[32px] leading-[37px]">Что рядом сегодня</Heading> : null}
@@ -125,11 +131,19 @@ export function ExploreScreen({ navigation }: TabProps<'Explore'>) {
         </StatusPanel></View> : null}
         {data && !list ? (
           <View className="mt-[7px]">
-            <NearbyMap district={district} meetings={meetings} onMeeting={open}
-              onLocation={() => root?.navigate(locationAllowed ? 'District' : 'LocationSettings')} />
+            <NearbyMap center={query} meetings={meetings} onMeeting={open}
+              onLocation={() => root?.navigate('LocationSettings')} />
             <Text className="mt-2 font-sans text-xs leading-4 text-muted">Показаны приблизительные районы</Text>
           </View>
         ) : null}
+        {pings.data?.length ? <View className="mt-4 gap-2">
+          <SectionTitle>Пинги поблизости</SectionTitle>
+          {pings.data.map((ping) => <Row key={ping.id} title={ping.title} detail={ping.message} icon={<PingIcon />}
+            onPress={() => open(ping.meetingId)} />)}
+        </View> : null}
+        {pings.error ? <View className="mt-4"><StatusPanel title="Не удалось загрузить пинги" description="Проверьте соединение и повторите попытку.">
+          <Action label="Повторить загрузку пингов" onPress={pings.retry} />
+        </StatusPanel></View> : null}
         {data && !featured ? <View className="my-8"><StatusPanel title={'В пределах ' + filters.radius + ' км нет встреч'}
           description="Расширьте радиус или уберите часть фильтров." icon={<AreaIcon />}>
           {filters.radius !== 10 ? <Action label="Искать в радиусе 10 км" onPress={() => setFilters({ ...filters, radius: 10 })} /> : null}
@@ -154,7 +168,7 @@ function ChatCard({ chat, onPress }: { chat: EventChat; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={chat.title + (chat.unread ? ', непрочитанных: ' + chat.unread : '') + '. ' + chat.latestMessage}
       onPress={onPress} className="min-h-[78px] flex-row items-center gap-3 rounded-card border border-line bg-white py-2 pl-2 pr-3 focus-visible:border-green">
-      <Image source={chatImages[chat.id]} className="!h-[52px] !w-11 rounded-[12px]" resizeMode="cover" />
+      {chatImages[chat.id] ? <Image source={chatImages[chat.id]} className="!h-[52px] !w-11 rounded-[12px]" resizeMode="cover" /> : <ChatIcon />}
       <View className="min-w-0 flex-1 gap-1">
         <View className="flex-row items-center gap-2">
           <Text numberOfLines={1} className="min-w-0 flex-1 font-bold text-[15px] leading-5 text-ink">{chat.title}</Text>
@@ -174,7 +188,8 @@ function ChatCard({ chat, onPress }: { chat: EventChat; onPress: () => void }) {
 export function ChatsScreen({ navigation }: TabProps<'Chats'>) {
   const root = navigation.getParent<RootNav>();
   const { profile } = useSession();
-  const { data, loading, error, retry } = useResource(adventureApi.getChats);
+  const loadChats = useCallback(() => profile ? adventureApi.getChats() : Promise.resolve([]), [profile]);
+  const { data, loading, error, retry } = useResource(loadChats);
   useFocusEffect(useCallback(() => { retry(); }, [retry]));
   return <Screen scroll withBottomInset={false}>
     <View className="px-5 pt-[17px]">
@@ -208,7 +223,14 @@ const notificationIcons = { ping: PingIcon, reminder: ClockIcon, chat: ChatIcon,
 export function NotificationsScreen({ navigation }: TabProps<'Notifications'>) {
   const root = navigation.getParent<RootNav>();
   const { profile } = useSession();
-  const { data, loading, error, retry } = useResource(adventureApi.getNotifications);
+  const loadNotifications = useCallback(async () => {
+    if (!profile) return { items: [], unread: 0 };
+    const [items, unread] = await Promise.all([adventureApi.getNotifications(), adventureApi.getUnreadCount()]);
+    return { items, unread };
+  }, [profile]);
+  const { data, loading, error, retry } = useResource(loadNotifications);
+  useFocusEffect(useCallback(() => { if (profile) retry(); }, [profile, retry]));
+  useFocusEffect(useCallback(() => profile ? adventureApi.subscribeToNotifications(retry) : undefined, [profile, retry]));
   const [markError, setMarkError] = useState('');
   async function open(item: NotificationItem) {
     setMarkError('');
@@ -225,17 +247,17 @@ export function NotificationsScreen({ navigation }: TabProps<'Notifications'>) {
   return <Screen scroll withBottomInset={false}>
     <View className="px-5 pt-[17px]">
       <Heading>Уведомления</Heading>
-      {data?.length !== 0 ? <Paragraph className="mt-3">Пинги, новые встречи и сообщения.</Paragraph> : null}
-      <View className={data?.length === 0 ? 'mt-[136px] gap-4' : 'mt-10 gap-6'}>
+      {profile && data?.unread ? <Paragraph className="mt-3">{'Непрочитанных: ' + data.unread}</Paragraph> : null}
+      <View className={data?.items.length === 0 ? 'mt-[136px] gap-4' : 'mt-10 gap-6'}>
         {!profile ? <GuestGate navigation={root} title="Ваши уведомления" /> : <>
           {markError ? <Feedback>{markError}</Feedback> : null}
           {loading && !data ? <Skeleton label="Загружаем уведомления" /> : null}
           {error ? <StatusPanel title="Не удалось загрузить уведомления" description="Проверьте интернет и повторите попытку." icon={<BellIcon />}>
             <Action label="Повторить" onPress={retry} />
           </StatusPanel> : null}
-          {data?.length === 0 ? <StatusPanel title="Пока ничего нового" description="Здесь появятся пинги, напоминания и сообщения." icon={<BellIcon />} /> : null}
+          {data?.items.length === 0 ? <StatusPanel title="Пока ничего нового" description="Здесь появятся пинги, напоминания и сообщения." icon={<BellIcon />} /> : null}
           {(['today', 'earlier'] as const).map((period) => {
-            const group = data?.filter((item) => item.period === period);
+            const group = data?.items.filter((item) => item.period === period);
             if (!group?.length) return null;
             return <View key={period} className="gap-2.5">
               <SectionTitle>{period === 'today' ? 'Сегодня' : 'Ранее'}</SectionTitle>
