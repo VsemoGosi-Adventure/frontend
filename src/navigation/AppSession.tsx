@@ -1,13 +1,11 @@
 import { createContext, useContext, useState } from 'react';
-import type { Dispatch, ReactNode, SetStateAction } from 'react';
+import type { ReactNode } from 'react';
 import { adventureApi } from '../api';
-import type { District, MeetingId, Profile, ProfileChanges, Radius } from '../api/types';
+import type { Coordinates, District, Profile, ProfileChanges, Radius } from '../api/types';
 
-export const interests = ['Кофе', 'Настолки', 'Прогулки', 'Спорт', 'Музыка', 'Кино', 'Книги', 'Выставки'];
+export type Filters = { categories: string[]; interests: string[]; radius: Radius; sort: 'nearby' | 'time' };
 
-export type Filters = { categories: string[]; radius: Radius; sort: 'nearby' | 'time' };
-
-export const defaultFilters: Filters = { categories: [], radius: 3, sort: 'nearby' };
+export const defaultFilters: Filters = { categories: [], interests: [], radius: 3, sort: 'nearby' };
 
 interface Session {
   profile: Profile | null;
@@ -17,12 +15,12 @@ interface Session {
   setAvatarDraft: (value: string | null | undefined) => void;
   district: District;
   setDistrict: (district: District) => void;
+  position: Coordinates | null;
+  setPosition: (position: Coordinates | null) => void;
   filters: Filters;
   setFilters: (filters: Filters) => void;
   locationAllowed: boolean;
   setLocationAllowed: (allowed: boolean) => void;
-  joined: MeetingId[];
-  setJoined: Dispatch<SetStateAction<MeetingId[]>>;
 }
 
 const SessionContext = createContext<Session | null>(null);
@@ -31,13 +29,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [profile, setProfileState] = useState<Profile | null>(null);
   const [avatarDraft, setAvatarDraft] = useState<string | null | undefined>();
   const [district, setDistrict] = useState<District>('Чистые пруды');
+  const [position, setPosition] = useState<Coordinates | null>(null);
   const [filters, setFilters] = useState(defaultFilters);
   const [locationAllowed, setLocationAllowed] = useState(false);
-  const [joined, setJoined] = useState<MeetingId[]>([]);
 
   function setProfile(value: Profile | null) {
     setAvatarDraft(undefined);
-    setJoined([]);
+    setPosition(null);
     setProfileState(value);
   }
 
@@ -49,8 +47,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   return (
     <SessionContext.Provider value={{
-      profile, setProfile, saveProfile, avatarDraft, setAvatarDraft, district, setDistrict,
-      filters, setFilters, locationAllowed, setLocationAllowed, joined, setJoined,
+      profile, setProfile, saveProfile, avatarDraft, setAvatarDraft, district, setDistrict, position, setPosition,
+      filters, setFilters, locationAllowed, setLocationAllowed,
     }}>
       {children}
     </SessionContext.Provider>

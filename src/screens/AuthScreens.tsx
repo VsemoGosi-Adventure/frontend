@@ -3,10 +3,11 @@ import { View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { launchImageLibraryAsync } from 'expo-image-picker';
 import { adventureApi } from '../api';
-import { Action, ActionLink, Avatar, Choice, Feedback, Field, FormIntro, FormPage, Heading, Hint, Paragraph, Row } from '../components/MobileUI';
+import { Action, ActionLink, Avatar, Choice, Feedback, Field, FormIntro, FormPage, Heading, Hint, Paragraph, Row, Skeleton, StatusPanel } from '../components/MobileUI';
 import { AreaIllustration } from '../components/MapArt';
 import { usePendingAction } from '../hooks/usePendingAction';
-import { interests, useSession } from '../navigation/AppSession';
+import { useResource } from '../hooks/useResource';
+import { useSession } from '../navigation/AppSession';
 import type { RootStackParamList } from '../navigation/types';
 import Logo from '../../assets/figma/mobile/logo.svg';
 import HeartIcon from '../../assets/figma/mobile/heart-note.svg';
@@ -122,7 +123,7 @@ export function OnboardingNameScreen({ navigation }: Props<'OnboardingName'>) {
       <Avatar value={avatarDraft === undefined ? profile?.avatar : avatarDraft} />
       <ActionLink label="Изменить фото" onPress={() => navigation.navigate('AvatarPicker', { from: 'onboarding' })} />
     </View>
-    <Field label="Имя" placeholder="Маша" value={name} onChangeText={setName} maxLength={60} className="mt-[19px]" />
+    <Field label="Имя" placeholder="Маша" value={name} onChangeText={setName} editable={!busy} maxLength={60} className="mt-[19px]" />
     {error ? <Feedback>{error}</Feedback> : null}
   </FormPage>;
 }
@@ -142,20 +143,31 @@ export function OnboardingBioScreen({ navigation }: Props<'OnboardingBio'>) {
     </>}>
       <FormIntro step={2} title="Пара слов о себе" description="Расскажи о своих увлечениях. Это поможет начать разговор." />
       <Field label="О себе" placeholder="Люблю настолки и долгие прогулки" value={bio} onChangeText={setBio}
-        maxLength={160} multiline className="mt-[29px]" />
+        editable={!busy} maxLength={160} multiline className="mt-[29px]" />
       <Paragraph className="mt-4 text-[13px] leading-[18px]">До 160 символов. Можно заполнить позже в профиле.</Paragraph>
       {error ? <Feedback>{error}</Feedback> : null}
     </FormPage>
   );
 }
 
-export function InterestChoices({ selected, onChange }: { selected: string[]; onChange: (value: string[]) => void }) {
+export function useInterestCatalog() {
+  return useResource(adventureApi.getInterestCatalog);
+}
+
+export function InterestChoices({ catalog, selected, onChange, busy }: {
+  catalog: ReturnType<typeof useInterestCatalog>; selected: number[]; onChange: (value: number[]) => void; busy: boolean;
+}) {
+  if (catalog.loading) return <Skeleton label="Загружаем интересы" />;
+  if (catalog.error) return <StatusPanel title="Не удалось загрузить интересы" description="Проверьте интернет и повторите попытку.">
+    <Action label="Повторить" onPress={catalog.retry} />
+  </StatusPanel>;
+  if (!catalog.data?.length) return <Paragraph>Список интересов пока пуст.</Paragraph>;
   return (
     <View className="flex-row flex-wrap gap-2">
-      {interests.map((interest) => {
-        const active = selected.includes(interest);
-        return <Choice key={interest} label={interest} active={active} check
-          onPress={() => onChange(active ? selected.filter((item) => item !== interest) : [...selected, interest])} />;
+      {catalog.data.map(({ id, name }) => {
+        const active = selected.includes(id);
+        return <Choice key={id} label={name} active={active} check disabled={busy}
+          onPress={() => onChange(active ? selected.filter((item) => item !== id) : [...selected, id])} />;
       })}
     </View>
   );
@@ -163,16 +175,18 @@ export function InterestChoices({ selected, onChange }: { selected: string[]; on
 
 export function OnboardingInterestsScreen({ navigation }: Props<'OnboardingInterests'>) {
   const { profile, saveProfile } = useSession();
-  const [selected, setSelected] = useState(profile?.interests ?? []);
+  const [selected, setSelected] = useState(() => profile?.interests.map(({ id }) => id) ?? []);
+  const catalog = useInterestCatalog();
   const { busy, error, run } = usePendingAction();
   const next = () => void run(async () => {
-    await saveProfile({ interests: selected });
+    await saveProfile({ interestIds: selected });
     navigation.navigate('LocationPermission');
   });
 
-  return <FormPage onBack={() => navigation.goBack()} footer={<Action label="Продолжить" busy={busy} onPress={next} />}>
+  return <FormPage onBack={() => navigation.goBack()}
+    footer={<Action label="Продолжить" busy={busy} disabled={catalog.loading || !!catalog.error || !catalog.data} onPress={next} />}>
     <FormIntro step={3} title="Что тебе интересно?" description="Подберём встречи и пинги по твоим интересам." />
-    <View className="mt-5"><InterestChoices selected={selected} onChange={setSelected} /></View>
+    <View className="mt-5"><InterestChoices catalog={catalog} selected={selected} onChange={setSelected} busy={busy} /></View>
     <View className="mt-8"><Hint title="Можно выбрать несколько" detail="Список можно изменить в профиле." icon={<HeartIcon />} /></View>
     {error ? <Feedback>{error}</Feedback> : null}
   </FormPage>;
@@ -185,9 +199,22 @@ export function AvatarPickerScreen({ navigation }: Props<'AvatarPicker'>) {
   async function choose() {
     setError('');
     try {
-      const result = await launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.8 });
+      const result = await launchImageLibraryAsync({
+        mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.6, base64: true,
+      });
       if (result.canceled) return;
-      setAvatarDraft(result.assets[0].uri);
+      const { base64, mimeType } = result.assets[0];
+      const mime = base64?.startsWith('/9j/') ? 'image/jpeg'
+        : base64?.startsWith('iVBORw0KGgo') ? 'image/png' : mimeType;
+      if (!base64 || !mime || !['image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
+        setError('Выберите фото в формате JPEG, PNG или WebP.');
+        return;
+      }
+      if (base64.length > 900_000) {
+        setError('Фото слишком большое. Выберите изображение меньшего размера.');
+        return;
+      }
+      setAvatarDraft('data:' + mime + ';base64,' + base64);
       navigation.goBack();
     } catch {
       setError('Не удалось открыть галерею. Попробуйте ещё раз.');

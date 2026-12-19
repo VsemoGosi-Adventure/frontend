@@ -1,9 +1,14 @@
 import type { AdventureApi, ChatMessage, EventChat, Meeting, MeetingId, NotificationItem, Profile } from '../types';
+import { ApiError } from '../personal';
+import { defaultInterestCatalog } from '../interestCatalog';
 
 const meetings: Meeting[] = [
-  { id: 'coffee', category: 'Кофе', time: '18:30', title: 'Кофе без планов', area: 'Чистые пруды', distance: '7 мин', distanceKm: 0.6, host: 'Аня', access: 'joined', participants: 4, capacity: 6 },
-  { id: 'games', category: 'Настолки', time: '19:00', title: 'Настолки после работы', area: 'Покровка', distance: '12 мин', distanceKm: 1.4, host: 'Марк', access: 'request', participants: 5, capacity: 8 },
-  { id: 'jazz', category: 'Музыка', time: '19:30', title: 'Джаз во дворе', area: 'Басманный район', distance: '15 мин', distanceKm: 2, host: 'Лена', access: 'open', participants: 1, capacity: 6 },
+  { id: 'coffee', category: 'Лекции и встречи', time: '18:30', title: 'Кофе без планов', area: 'Чистые пруды', distance: '7 мин', distanceKm: 0.6, host: 'Аня', access: 'joined', participants: 4, capacity: 6,
+    approximateLocation: { latitude: 55.7602, longitude: 37.6438 } },
+  { id: 'games', category: 'Игры и квизы', time: '19:00', title: 'Настолки после работы', area: 'Покровка', distance: '12 мин', distanceKm: 1.4, host: 'Марк', access: 'request', participants: 5, capacity: 8,
+    approximateLocation: { latitude: 55.7578, longitude: 37.6496 } },
+  { id: 'jazz', category: 'Концерты', time: '19:30', title: 'Джаз во дворе', area: 'Басманный район', distance: '15 мин', distanceKm: 2, host: 'Лена', access: 'open', participants: 1, capacity: 6,
+    approximateLocation: { latitude: 55.763, longitude: 37.653 } },
 ];
 
 const conversations: Record<MeetingId, ChatMessage[]> = {
@@ -28,11 +33,18 @@ const notifications: NotificationItem[] = [
   { id: 'ended', title: 'Пинг завершился', description: 'Открыть карточку и проверить места', read: true, period: 'earlier', kind: 'ended', meetingId: 'coffee' },
 ];
 
+const interestCatalog = defaultInterestCatalog.map(([slug, name], index) => ({ id: index + 1, name, slug }));
+const meetingInterests: Record<MeetingId, string[]> = {
+  coffee: ['coffee'], games: ['board-games'], jazz: ['music'],
+};
+
 const demo: Profile = {
   username: 'masha', email: 'masha@example.ru', name: 'Маша',
-  bio: 'Люблю настолки и долгие прогулки', avatar: 'demo', interests: ['Кофе', 'Настолки', 'Музыка'],
+  bio: 'Люблю настолки и долгие прогулки', avatar: 'demo', interests: interestCatalog.filter(({ id }) => [1, 2, 5].includes(id)),
 };
 const accounts = new Map([[demo.username, { profile: demo, password: 'avantura-demo' }]]);
+const participation = new Set<MeetingId>();
+const leftMeetings = new Set<MeetingId>();
 const unread = new Set<MeetingId>(['coffee']);
 let messageSequence = 0;
 const delay = () => new Promise<void>((resolve) => setTimeout(resolve, 180));
@@ -59,17 +71,48 @@ export const mockAdventureApi: AdventureApi = {
     if (!account) throw new Error('Профиль недоступен');
     return copyProfile(account.profile);
   },
-  async updateProfile(username, changes) {
+  async getInterestCatalog() {
+    await delay();
+    return [...interestCatalog];
+  },
+  async updateProfile(username, { interestIds, ...changes }) {
     await delay();
     const account = accounts.get(username);
     if (!account) throw new Error('Профиль недоступен');
-    account.profile = copyProfile({ ...account.profile, ...changes });
+    const interests = interestIds ? interestCatalog.filter(({ id }) => interestIds.includes(id)) : account.profile.interests;
+    account.profile = copyProfile({ ...account.profile, ...changes, interests });
     return copyProfile(account.profile);
   },
-  async getMeetings() {
+  async getMeetings({ radius, categories, interests, filterInterests, sort }) {
     await delay();
-    return meetings.map((meeting) => ({ ...meeting }));
+    return meetings
+      .filter(({ distanceKm, category }) => distanceKm <= radius && (!categories?.length || categories.includes(category)))
+      .filter(({ id }) => !filterInterests?.length || meetingInterests[id]?.some((slug) => filterInterests.includes(slug)))
+      .map((meeting) => ({
+        ...meeting,
+        interestMatches: sort === 'time' ? 0 : (meetingInterests[meeting.id] ?? [])
+          .filter((interest) => interests?.includes(interest)).length,
+      }))
+      .sort((a, b) => sort === 'time' ? a.time.localeCompare(b.time)
+        : b.interestMatches - a.interestMatches || a.distanceKm - b.distanceKm);
   },
+  async setProfileLocation() {},
+  async getMeeting(id) {
+    const meeting = meetings.find((item) => item.id === id);
+    if (!meeting) return null;
+    return { ...meeting, access: leftMeetings.has(id) ? 'open' : participation.has(id) ? 'joined' : meeting.access,
+      archived: id === 'jazz' };
+  },
+  async joinMeeting(id) { leftMeetings.delete(id); participation.add(id); },
+  async leaveMeeting(id) { participation.delete(id); leftMeetings.add(id); },
+  async createPing(id) {
+    const meeting = meetings.find((item) => item.id === id);
+    if (meeting && meeting.capacity !== null && meeting.participants >= meeting.capacity) {
+      throw new ApiError(409, 'event has reached maximum participants');
+    }
+    return Date.now() + 15 * 60 * 1000;
+  },
+  async getNearbyPings() { return []; },
   async getChats() {
     await delay();
     return meetings.flatMap<EventChat>((meeting) => {
@@ -95,10 +138,13 @@ export const mockAdventureApi: AdventureApi = {
     conversations[meeting].push(message);
     return { ...message };
   },
+  subscribeToMessages() { return () => {}; },
   async getNotifications() {
     await delay();
     return notifications.map((item) => ({ ...item }));
   },
+  async getUnreadCount() { return notifications.filter((item) => !item.read).length; },
+  subscribeToNotifications() { return () => {}; },
   async markNotificationRead(id) {
     await delay();
     const item = notifications.find((notice) => notice.id === id);

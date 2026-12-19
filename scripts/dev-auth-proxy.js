@@ -4,12 +4,21 @@ const routes = new Set([
   'POST /v1/auth/register',
   'POST /v1/auth/login',
   'POST /v1/auth/logout',
+  'POST /v1/auth/refresh',
   'GET /v1/profile',
+  'PUT /v1/profile',
+  'PUT /v1/profile/location',
+  'DELETE /v1/profile/location',
+  'GET /v1/interests',
+  'GET /v1/profile/interests',
 ]);
+const interestWrite = /^(PUT|DELETE) \/v1\/profile\/interests\/[1-9]\d{0,9}$/;
+const port = process.env.ADVENTURE_HTTP_PORT || '8090';
 
 function withAuthProxy(next) {
   return (req, res, onError) => {
-    if (!routes.has(`${req.method} ${req.url}`)) {
+    const route = `${req.method} ${req.url}`;
+    if (!routes.has(route) && !interestWrite.test(route)) {
       return next(req, res, onError);
     }
 
@@ -19,7 +28,7 @@ function withAuthProxy(next) {
     }
     const upstream = http.request({
       hostname: '127.0.0.1',
-      port: 8090,
+      port,
       method: req.method,
       path: req.url,
       headers,

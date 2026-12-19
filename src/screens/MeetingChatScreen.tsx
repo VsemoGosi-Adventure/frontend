@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useFocusEffect } from '@react-navigation/native';
 import { adventureApi } from '../api';
 import type { ChatMessage, MeetingId } from '../api/types';
 import { Action, BackButton, Feedback, Hint, IconButton, Skeleton, StatusPanel } from '../components/MobileUI';
@@ -13,7 +14,6 @@ import Send from '../../assets/figma/mobile/ic_send.svg';
 import Info from '../../assets/figma/mobile/info.svg';
 import ChatIcon from '../../assets/figma/mobile/row-chat.svg';
 
-const titles: Record<MeetingId, string> = { coffee: 'Кофе без планов', games: 'Настолки после работы', jazz: 'Джаз во дворе' };
 const avatars = {
   first: require('../../assets/figma/meeting-chat/avatar.jpg'),
   second: require('../../assets/figma/meeting-chat/avatar-2.jpg'),
@@ -34,13 +34,33 @@ type Props = NativeStackScreenProps<RootStackParamList, 'MeetingChat'>;
 
 function Conversation({ navigation, id }: Pick<Props, 'navigation'> & { id: MeetingId }) {
   const fetchMessages = useCallback(() => adventureApi.getMessages(id), [id]);
+  const fetchMeeting = useCallback(() => adventureApi.getMeeting(id), [id]);
   const { data, loading, error, retry } = useResource(fetchMessages);
+  const { data: meeting, retry: refreshMeeting } = useResource(fetchMeeting);
   const [sent, setSent] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const scroll = useRef<ScrollViewInstance>(null);
   const { busy, error: sendError, run } = usePendingAction('Не удалось отправить сообщение. Попробуйте ещё раз.');
-  const archived = id === 'jazz';
-  const title = titles[id];
+  const [now, setNow] = useState(Date.now);
+  const endsAt = meeting?.endsAt;
+  const archived = !!meeting?.archived || (endsAt !== undefined && endsAt <= now);
+  const title = meeting?.title ?? 'Чат встречи';
+  const receive = useCallback((message: ChatMessage) => {
+    setSent((items) => items.some((item) => item.id === message.id) ? items : [...items, message]);
+  }, []);
+  useFocusEffect(useCallback(() => {
+    setNow(Date.now());
+    refreshMeeting();
+  }, [refreshMeeting]));
+  useFocusEffect(useCallback(() => {
+    if (!archived) return adventureApi.subscribeToMessages(id, receive, retry);
+  }, [archived, id, receive, retry]));
+
+  useEffect(() => {
+    if (archived || endsAt === undefined) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(2_147_483_647, Math.max(0, endsAt - Date.now())));
+    return () => clearTimeout(timer);
+  }, [archived, endsAt, now]);
 
   useEffect(() => {
     if (sent.length) scroll.current?.scrollToEnd({ animated: false });
@@ -51,7 +71,7 @@ function Conversation({ navigation, id }: Pick<Props, 'navigation'> & { id: Meet
     if (!text || archived) return;
     void run(async () => {
       const message = await adventureApi.sendMessage(id, text);
-      setSent((items) => [...items, message]);
+      receive(message);
       setDraft((current) => current.trim() === text ? '' : current);
     });
   }

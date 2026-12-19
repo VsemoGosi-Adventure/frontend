@@ -1,16 +1,19 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { requestForegroundPermissionsAsync } from 'expo-location';
+import { getCurrentPositionAsync, requestForegroundPermissionsAsync } from 'expo-location';
 import { adventureApi } from '../api';
+import { eventCategories } from '../api/eventCategories';
+import { defaultInterestCatalog } from '../api/interestCatalog';
 import type { District, Radius } from '../api/types';
 import { Action, ActionLink, Avatar, Choice, Feedback, Field, FormIntro, FormPage, Hint, Paragraph, Row, Skeleton, StatusPanel } from '../components/MobileUI';
 import { AreaIllustration } from '../components/MapArt';
 import { usePendingAction } from '../hooks/usePendingAction';
 import { useResource } from '../hooks/useResource';
 import { defaultFilters, useSession } from '../navigation/AppSession';
+import { useNearbyQuery } from '../navigation/useNearbyQuery';
 import type { RootStackParamList } from '../navigation/types';
-import { InterestChoices } from './AuthScreens';
+import { InterestChoices, useInterestCatalog } from './AuthScreens';
 import { MeetingResult } from './MainScreens';
 import Pin from '../../assets/figma/mobile/pin.svg';
 import Locate from '../../assets/figma/mobile/locate.svg';
@@ -24,13 +27,19 @@ import Check from '../../assets/figma/mobile/check.svg';
 type Props<T extends keyof RootStackParamList> = NativeStackScreenProps<RootStackParamList, T>;
 
 export function LocationPermissionScreen({ navigation }: Props<'LocationPermission'>) {
-  const { setLocationAllowed } = useSession();
+  const { profile, setLocationAllowed, setPosition } = useSession();
   const { busy, error, setError, run } = usePendingAction('Не удалось получить разрешение. Можно выбрать район вручную.');
   function request() {
     void run(async () => {
       const result = await requestForegroundPermissionsAsync();
       setLocationAllowed(result.granted);
-      if (result.granted) navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
+      if (result.granted) {
+        const { coords } = await getCurrentPositionAsync();
+        const position = { latitude: coords.latitude, longitude: coords.longitude };
+        if (profile) await adventureApi.setProfileLocation(position);
+        setPosition(position);
+        navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
+      }
       else setError('Доступ к геолокации выключен. Выберите район вручную.');
     });
   }
@@ -39,21 +48,27 @@ export function LocationPermissionScreen({ navigation }: Props<'LocationPermissi
     <Action label="Разрешить геолокацию" busy={busy} onPress={request} />
     <Action label="Выбрать район вручную" tone="secondary" onPress={() => navigation.navigate('District', { onboarding: true })} />
   </>}>
-    <FormIntro context="Геолокация" title="Встречи рядом" description="Разреши доступ к геолокации, чтобы видеть ближайшие встречи и получать подходящие пинги." />
+    <FormIntro context="Геолокация" title="Встречи рядом" description="Разреши доступ, чтобы искать встречи поблизости. Для пингов сервер использует приблизительные координаты в течение 24 часов. Можно выбрать район вручную." />
     <View className="mt-8"><AreaIllustration variant="location" /></View>
   </FormPage>;
 }
 
 export function DistrictScreen({ navigation, route }: Props<'District'>) {
-  const { district, setDistrict } = useSession();
+  const { profile, district, setDistrict, setPosition } = useSession();
   const [selected, setSelected] = useState<District>(district);
-  function confirm() {
+  const { busy, error, run } = usePendingAction('Не удалось сохранить район. Попробуйте ещё раз.');
+  const confirm = () => void run(async () => {
+    if (profile) await adventureApi.setProfileLocation(null);
     setDistrict(selected);
+    setPosition(null);
     if (route.params?.onboarding || !navigation.canGoBack()) navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
     else navigation.goBack();
-  }
+  });
   return <FormPage onBack={() => navigation.canGoBack() ? navigation.goBack() : navigation.replace('Main')}
-    footer={<Action label="Показать встречи" onPress={confirm} />}>
+    footer={<>
+      {error ? <Feedback>{error}</Feedback> : null}
+      <Action label="Показать встречи" onPress={confirm} busy={busy} />
+    </>}>
     <FormIntro title="Выберите район" description="Будем показывать встречи в этом районе." />
     <View className="mt-8"><AreaIllustration variant="district" /></View>
     <View className="mt-4 gap-2">
@@ -66,7 +81,9 @@ export function DistrictScreen({ navigation, route }: Props<'District'>) {
 }
 
 export function SearchScreen({ navigation }: Props<'Search'>) {
-  const { data, loading, error, retry } = useResource(adventureApi.getMeetings);
+  const nearby = useNearbyQuery();
+  const load = useCallback(() => adventureApi.getMeetings(nearby), [nearby]);
+  const { data, loading, error, retry } = useResource(load);
   const [query, setQuery] = useState('');
   const term = query.trim().toLowerCase();
   const matches = data?.filter((meeting) => (meeting.title + ' ' + meeting.category).toLowerCase().includes(term));
@@ -86,20 +103,35 @@ export function SearchScreen({ navigation }: Props<'Search'>) {
 }
 
 export function FiltersScreen({ navigation }: Props<'Filters'>) {
-  const { filters, setFilters } = useSession();
+  const { filters, setFilters, profile } = useSession();
   const [draft, setDraft] = useState(filters);
+  const loadCatalog = useCallback(async () => profile
+    ? adventureApi.getInterestCatalog()
+    : defaultInterestCatalog.map(([slug, name], index) => ({ id: index + 1, slug, name })), [profile]);
+  const catalog = useResource(loadCatalog);
   return <FormPage onBack={() => navigation.canGoBack() ? navigation.goBack() : navigation.replace('Main')} footer={<>
     <Action label="Показать встречи" onPress={() => { setFilters(draft); navigation.navigate('Main', { screen: 'Explore' }); }} />
     <Action tone="secondary" label="Сбросить фильтры" onPress={() => setDraft(defaultFilters)} />
   </>}>
     <FormIntro title="Фильтры" />
     <View className="mt-8 gap-2">
-      <Text accessibilityRole="header" className="font-bold text-[21px] text-ink">Интересы</Text>
+      <Text accessibilityRole="header" className="font-bold text-[21px] text-ink">Категории мероприятий</Text>
       <View className="flex-row flex-wrap gap-2">
-        {['Кофе', 'Настолки', 'Музыка', 'Спорт', 'Прогулки', 'Выставки'].map((label) => {
+        {eventCategories.map((label) => {
           const active = draft.categories.includes(label);
           return <Choice key={label} label={label} active={active} onPress={() => setDraft((current) => ({ ...current,
             categories: active ? current.categories.filter((item) => item !== label) : [...current.categories, label],
+          }))} />;
+        })}
+      </View>
+      <Text accessibilityRole="header" className="mt-4 font-bold text-[21px] text-ink">Интересы</Text>
+      {catalog.loading && !catalog.data ? <Skeleton label="Загружаем интересы" /> : null}
+      {catalog.error ? <ActionLink label="Повторить загрузку интересов" onPress={catalog.retry} /> : null}
+      <View className="flex-row flex-wrap gap-2">
+        {catalog.data?.map(({ slug, name }) => {
+          const active = draft.interests.includes(slug);
+          return <Choice key={slug} label={name} active={active} onPress={() => setDraft((current) => ({ ...current,
+            interests: active ? current.interests.filter((item) => item !== slug) : [...current.interests, slug],
           }))} />;
         })}
       </View>
@@ -109,7 +141,7 @@ export function FiltersScreen({ navigation }: Props<'Filters'>) {
           onPress={() => setDraft((current) => ({ ...current, radius }))} />)}
       </View>
       <Text accessibilityRole="header" className="mt-4 font-bold text-[21px] text-ink">Сортировка</Text>
-      <Row title="По близости и интересам" detail="Сначала ближайшие подходящие встречи" icon={<Check />}
+      <Row title="По интересам и расстоянию" detail="Сначала встречи по вашим интересам" icon={<Check />}
         highlight={draft.sort === 'nearby'} onPress={() => setDraft((current) => ({ ...current, sort: 'nearby' }))} />
       <Row title="По времени начала" icon={<Clock />} highlight={draft.sort === 'time'}
         onPress={() => setDraft((current) => ({ ...current, sort: 'time' }))} />
@@ -135,35 +167,52 @@ export function EditProfileScreen({ navigation }: Props<'EditProfile'>) {
       <Avatar value={avatarDraft === undefined ? profile?.avatar : avatarDraft} />
       <ActionLink label="Изменить фото" onPress={() => navigation.navigate('AvatarPicker', { from: 'profile' })} />
     </View>
-    <Field label="Имя" value={name} onChangeText={setName} maxLength={60} className="mt-7" />
-    <Field label="О себе" value={bio} onChangeText={setBio} maxLength={160} multiline className="mt-4" />
+    <Field label="Имя" value={name} onChangeText={setName} editable={!busy} maxLength={60} className="mt-7" />
+    <Field label="О себе" value={bio} onChangeText={setBio} editable={!busy} maxLength={160} multiline className="mt-4" />
     {error ? <Feedback>{error}</Feedback> : null}
   </FormPage>;
 }
 
 export function EditInterestsScreen({ navigation }: Props<'EditInterests'>) {
   const { profile, saveProfile } = useSession();
-  const [selected, setSelected] = useState(profile?.interests ?? []);
+  const [selected, setSelected] = useState(() => profile?.interests.map(({ id }) => id) ?? []);
+  const catalog = useInterestCatalog();
   const { busy, error, run } = usePendingAction();
-  const save = () => void run(async () => { await saveProfile({ interests: selected }); navigation.goBack(); });
+  const save = () => void run(async () => { await saveProfile({ interestIds: selected }); navigation.goBack(); });
 
-  return <FormPage onBack={() => navigation.goBack()} footer={<Action label="Сохранить интересы" busy={busy} onPress={save} />}>
+  return <FormPage onBack={() => navigation.goBack()}
+    footer={<Action label="Сохранить интересы" busy={busy} disabled={catalog.loading || !!catalog.error || !catalog.data} onPress={save} />}>
     <FormIntro title="Мои интересы" description="Выбранные темы влияют на встречи и пинги поблизости." />
-    <View className="mt-5"><InterestChoices selected={selected} onChange={setSelected} /></View>
+    <View className="mt-5"><InterestChoices catalog={catalog} selected={selected} onChange={setSelected} busy={busy} /></View>
     <View className="mt-8"><Hint title={'Выбрано: ' + selected.length} detail="Изменения вступят в силу после сохранения." icon={<Info />} /></View>
     {error ? <Feedback>{error}</Feedback> : null}
   </FormPage>;
 }
 
 export function LocationSettingsScreen({ navigation }: Props<'LocationSettings'>) {
-  const { locationAllowed, setLocationAllowed } = useSession();
+  const { profile, locationAllowed, setLocationAllowed, setPosition } = useSession();
   const { busy, error, run } = usePendingAction('Не удалось получить разрешение. Выберите район вручную.');
   const close = () => navigation.canGoBack() ? navigation.goBack() : navigation.replace('Main');
   return <FormPage onBack={close} footer={<Action label="Готово" onPress={close} />}>
-    <FormIntro title="Геолокация" description="Авантюра показывает примерные районы встреч до вступления." />
+    <FormIntro title="Геолокация" description="Для встреч рядом используются координаты устройства. Сервер сопоставляет приблизительные координаты для пингов в течение 24 часов." />
     <View className="mt-7 gap-3">
       <Row title={busy ? 'Проверяем разрешение…' : 'Использовать геолокацию'} detail="Нужна для пингов поблизости" icon={<Locate />}
-        onPress={() => void run(async () => { const result = await requestForegroundPermissionsAsync(); setLocationAllowed(result.granted); })} />
+        onPress={() => void run(async () => {
+          const result = await requestForegroundPermissionsAsync();
+          setLocationAllowed(result.granted);
+          if (result.granted) {
+            const { coords } = await getCurrentPositionAsync();
+            const position = { latitude: coords.latitude, longitude: coords.longitude };
+            if (profile) await adventureApi.setProfileLocation(position);
+            setPosition(position);
+            close();
+          }
+        })} />
+      {profile ? <ActionLink label="Отключить пинги по геолокации" onPress={() => void run(async () => {
+        await adventureApi.setProfileLocation(null);
+        setPosition(null);
+        close();
+      })} /> : null}
       <Row title="Выбрать район вручную" detail="Подходит для просмотра встреч" icon={<Pin />} onPress={() => navigation.navigate('District')} />
       <Hint title={locationAllowed ? 'Доступ включён' : 'Доступ выключен'}
         detail={locationAllowed ? 'Приложение может использовать геолокацию, пока открыто.' : 'Пинги по расстоянию появятся, когда разрешите доступ к геолокации.'} icon={<Info />} />
@@ -180,7 +229,7 @@ export function NotificationSettingsScreen({ navigation }: Props<'NotificationSe
   </>}>
     <FormIntro title="Уведомления" description="Управляйте оповещениями в настройках телефона." />
     <View className="mt-6 gap-2">
-      <Hint title="Push отключены" detail="Уведомления по-прежнему доступны во вкладке приложения." icon={<Bell />} />
+      <Hint title="Уведомления на телефоне" detail="Чтобы получать push, разрешите уведомления в системных настройках." icon={<Bell />} />
       <View className="mt-6 gap-2">
         <Row title="Пинги рядом" detail="Приглашения по вашим интересам" icon={<Ping />} />
         <Row title="Встречи и напоминания" detail="Новые события и время начала" icon={<Clock />} />
