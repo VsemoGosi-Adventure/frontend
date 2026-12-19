@@ -55,6 +55,8 @@ Golos Text загружается из локального пакета. Век
 
 В Expo Go карта работает через Apple Maps на iOS и Google Maps на Android. В браузере отображается схема с кликабельными маркерами. Координаты демо-встреч указывают на приблизительные районы.
 
+Для запуска по QR на iPhone войдите в Expo Go и выполните `npx expo login` на компьютере под тем же Expo-аккаунтом. Затем запустите Expo заново и сканируйте свежий QR из терминала. [Вход в Expo Go и Expo CLI](https://docs.expo.dev/troubleshooting/expo-go-sign-in-required/)
+
 Для собственной сборки Android задайте `GOOGLE_MAPS_ANDROID_API_KEY` перед сборкой. В Google Cloud включите Maps SDK for Android и ограничьте ключ пакетом `com.avantura.mobile` и SHA-1 сертификата подписи сборки. [Настройка Google Maps в Expo](https://docs.expo.dev/versions/latest/sdk/map-view/#deploy-app-with-google-maps)
 
 ## Проверка

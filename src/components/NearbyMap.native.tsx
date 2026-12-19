@@ -1,9 +1,7 @@
-import { cssInterop } from 'nativewind';
+import { StyleSheet } from 'react-native';
 import MapView, { Marker, type LatLng } from 'react-native-maps';
 import type { District } from '../api/types';
 import { meetingMarkerIcons, NearbyMapFrame, type NearbyMapProps } from './NearbyMap.shared';
-
-const StyledMapView = cssInterop(MapView, { className: 'style' });
 
 const districtCenters: Record<District, LatLng> = {
   'Чистые пруды': { latitude: 55.7603, longitude: 37.6465 },
@@ -13,10 +11,10 @@ const districtCenters: Record<District, LatLng> = {
 export function NearbyMap({ district, meetings, onMeeting, onLocation }: NearbyMapProps) {
   return (
     <NearbyMapFrame onLocation={onLocation}>
-      <StyledMapView key={district}
-        className="absolute inset-0"
+      <MapView key={district}
+        style={StyleSheet.absoluteFill}
         initialRegion={{ ...districtCenters[district], latitudeDelta: 0.016, longitudeDelta: 0.022 }}
-        loadingEnabled moveOnMarkerPress={false}>
+        moveOnMarkerPress={false}>
         {meetings.map(({ id, title, approximateLocation }) => {
           const Icon = meetingMarkerIcons[id];
           return (
@@ -26,7 +24,7 @@ export function NearbyMap({ district, meetings, onMeeting, onLocation }: NearbyM
             </Marker>
           );
         })}
-      </StyledMapView>
+      </MapView>
     </NearbyMapFrame>
   );
 }
