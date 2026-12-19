@@ -1,10 +1,11 @@
 import type { AccountResult, AdventureApi, Credentials, Interest, Profile, Registration } from './types';
 
-type PersonalApi = Pick<AdventureApi, 'register' | 'login' | 'logout' | 'getProfile' | 'getInterestCatalog' | 'updateProfile'>;
-type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+type PersonalApi = Pick<AdventureApi, 'register' | 'login' | 'logout' | 'getProfile' | 'getInterestCatalog' | 'updateProfile' | 'setProfileLocation'>;
+export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
 
 interface Session {
   username: string;
+  userId: string;
   email: string;
   accessToken: string;
   refreshToken: string;
@@ -31,13 +32,13 @@ function readTokens(body: unknown) {
 }
 
 function readProfile(body: unknown) {
-  if (!isObject(body) || typeof body.username !== 'string' || !body.username ||
+  if (!isObject(body) || typeof body.username !== 'string' || !body.username || typeof body.userId !== 'string' ||
     (body.displayName != null && typeof body.displayName !== 'string') ||
     (body.bio !== null && typeof body.bio !== 'string') ||
     (body.avatarUrl !== null && typeof body.avatarUrl !== 'string')) {
     throw new Error('Не удалось загрузить профиль');
   }
-  return { username: body.username, displayName: body.displayName, bio: body.bio, avatarUrl: body.avatarUrl };
+  return { userId: body.userId, username: body.username, displayName: body.displayName, bio: body.bio, avatarUrl: body.avatarUrl };
 }
 
 function readInterests(body: unknown): Interest[] {
@@ -49,7 +50,7 @@ function readInterests(body: unknown): Interest[] {
   });
 }
 
-export function createPersonalApi(baseUrl: string): PersonalApi {
+export function createPersonalApi(baseUrl: string) {
   const base = baseUrl.replace(/\/+$/, '');
   let session: Session | undefined;
 
@@ -94,7 +95,7 @@ export function createPersonalApi(baseUrl: string): PersonalApi {
       }
       if (!current.closing) response = await request(path, method, payload, current.accessToken);
     }
-    if (!response.ok) throw new Error('Не удалось выполнить запрос к профилю');
+    if (!response.ok) throw new ApiError(response.status);
     return response.body;
   }
 
@@ -121,6 +122,7 @@ export function createPersonalApi(baseUrl: string): PersonalApi {
 
   async function loadProfile(current: Session) {
     const [details, interests] = await Promise.all([loadDetails(current), loadOwnInterests(current)]);
+    current.userId = details.userId;
     return toProfile(current, details, interests);
   }
 
@@ -134,14 +136,14 @@ export function createPersonalApi(baseUrl: string): PersonalApi {
       if (code === 'username_taken') return { ok: false, reason: 'username-taken' };
     }
     if (!result.ok) throw new Error('Не удалось получить сессию');
-    const current: Session = { username: '', email: input.email, ...readTokens(result.body) };
+    const current: Session = { username: '', userId: '', email: input.email, ...readTokens(result.body) };
     const profile = await loadProfile(current);
     current.username = profile.username;
     session = current;
     return { ok: true, profile };
   }
 
-  return {
+  const personal: PersonalApi = {
     register: (input) => authenticate('register', input),
     login: (input) => authenticate('login', input),
     async logout() {
@@ -162,6 +164,9 @@ export function createPersonalApi(baseUrl: string): PersonalApi {
     },
     async getInterestCatalog() {
       return readInterests(await authorized(getCurrentSession(), '/v1/interests', 'GET'));
+    },
+    async setProfileLocation(position) {
+      await authorized(getCurrentSession(), '/v1/profile/location', position ? 'PUT' : 'DELETE', position ?? undefined);
     },
     async updateProfile(username, { name, bio, avatar, interestIds }) {
       const current = getCurrentSession(username);
@@ -201,4 +206,30 @@ export function createPersonalApi(baseUrl: string): PersonalApi {
       }
     },
   };
+  return {
+    personal,
+    async call(path: string, method: Method = 'GET', payload?: object, publicRead = false) {
+      if (session) return authorized(getCurrentSession(), path, method, payload);
+      if (!publicRead) throw new ApiError(401);
+      const response = await request(path, method, payload);
+      if (!response.ok) throw new ApiError(response.status);
+      return response.body;
+    },
+    identity: () => session?.userId,
+    async connect(path: string) {
+      const current = getCurrentSession();
+      // Confirm the session before opening a socket. Browser WebSockets cannot set Authorization.
+      await authorized(current, '/v1/profile', 'GET');
+      if (session !== current || current.closing) throw new ApiError(401);
+      const url = new URL(base ? base + path : path, base || globalThis.location?.origin);
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+      return new WebSocket(url.toString(), ['adventure.v1', 'bearer.' + current.accessToken]);
+    },
+  };
+}
+
+export class ApiError extends Error {
+  constructor(readonly status: number) {
+    super('Ошибка запроса');
+  }
 }

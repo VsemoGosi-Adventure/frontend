@@ -1,19 +1,21 @@
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import type { District, Meeting, MeetingId } from '../api/types';
+import type { Coordinates, Meeting, MeetingId } from '../api/types';
 import CoffeeMarker from '../../assets/figma/mobile/marker-coffee.svg';
 import GamesMarker from '../../assets/figma/mobile/marker-games.svg';
 import JazzMarker from '../../assets/figma/mobile/marker-jazz.svg';
 import LocationMarker from '../../assets/figma/mobile/marker-location.svg';
 
 export type NearbyMapProps = {
-  district: District;
+  center: Coordinates;
   meetings: readonly Meeting[];
   onMeeting: (id: MeetingId) => void;
   onLocation: () => void;
 };
 
-export const meetingMarkerIcons = { coffee: CoffeeMarker, games: GamesMarker, jazz: JazzMarker };
+export const meetingMarkerIcons: Record<string, typeof CoffeeMarker | undefined> = {
+  coffee: CoffeeMarker, games: GamesMarker, jazz: JazzMarker,
+};
 
 export function NearbyMapFrame({ children, onLocation }: { children: ReactNode; onLocation: () => void }) {
   return (

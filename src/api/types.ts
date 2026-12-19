@@ -1,4 +1,6 @@
-export type MeetingId = 'coffee' | 'games' | 'jazz';
+export type MeetingId = string;
+export interface Coordinates { latitude: number; longitude: number }
+export interface NearbyQuery extends Coordinates { radius: Radius }
 export type District = 'Чистые пруды' | 'Покровка';
 export type Radius = 1 | 3 | 10;
 
@@ -8,13 +10,19 @@ export interface Meeting {
   time: string;
   title: string;
   area: string;
-  approximateLocation: { latitude: number; longitude: number };
+  approximateLocation?: Coordinates;
   distance: string;
   distanceKm: number;
   host: string;
   access: 'joined' | 'request' | 'open';
   participants: number;
-  capacity: number;
+  capacity: number | null;
+  description?: string;
+  address?: string;
+  date?: string;
+  startsAt?: number;
+  endsAt?: number;
+  archived?: boolean;
 }
 
 export interface EventChat {
@@ -72,10 +80,27 @@ export interface AdventureApi {
   getProfile(username: string): Promise<Profile>;
   getInterestCatalog(): Promise<Interest[]>;
   updateProfile(username: string, changes: ProfileChanges): Promise<Profile>;
-  getMeetings(): Promise<Meeting[]>;
+  setProfileLocation(position: Coordinates | null): Promise<void>;
+  getMeetings(query: NearbyQuery): Promise<Meeting[]>;
+  getMeeting(id: MeetingId): Promise<Meeting | null>;
+  joinMeeting(id: MeetingId): Promise<void>;
+  leaveMeeting(id: MeetingId): Promise<void>;
+  createPing(id: MeetingId, radius: number, message: string): Promise<number>;
+  getNearbyPings(query: NearbyQuery): Promise<NearbyPing[]>;
   getChats(): Promise<EventChat[]>;
   getMessages(meeting: MeetingId): Promise<ChatMessage[]>;
   sendMessage(meeting: MeetingId, text: string): Promise<ChatMessage>;
+  subscribeToMessages(meeting: MeetingId, receive: (message: ChatMessage) => void, reload: () => void): () => void;
   getNotifications(): Promise<NotificationItem[]>;
+  getUnreadCount(): Promise<number>;
+  subscribeToNotifications(reload: () => void): () => void;
   markNotificationRead(id: string): Promise<void>;
+}
+
+export interface NearbyPing {
+  id: string;
+  meetingId: MeetingId;
+  title: string;
+  message: string;
+  endsAt: number;
 }

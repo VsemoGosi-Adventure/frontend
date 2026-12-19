@@ -7,6 +7,8 @@ const routes = new Set([
   'POST /v1/auth/refresh',
   'GET /v1/profile',
   'PUT /v1/profile',
+  'PUT /v1/profile/location',
+  'DELETE /v1/profile/location',
   'GET /v1/interests',
   'GET /v1/profile/interests',
 ]);
