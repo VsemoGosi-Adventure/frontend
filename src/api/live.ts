@@ -40,6 +40,7 @@ function readMeeting(value: unknown): Meeting {
     title: string(item.title),
     description: typeof item.description === 'string' ? item.description : undefined,
     category: typeof item.category === 'string' && item.category ? item.category : 'Без категории',
+    interestMatches: typeof item.interest_matches === 'number' ? item.interest_matches : 0,
     time: clock(starts),
     date: starts.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }),
     startsAt: starts.getTime(),
@@ -142,7 +143,12 @@ export function createLiveApi(transport: Transport): LiveApi {
 
   return {
     async getMeetings(query) {
-      return array(await call('/api/events/nearby' + geoQuery(query), 'GET', undefined, true)).map(readMeeting);
+      const params = new URLSearchParams(geoQuery(query));
+      for (const category of query.categories ?? []) params.append('category', category);
+      for (const interest of query.interests ?? []) params.append('interest', interest);
+      for (const interest of query.filterInterests ?? []) params.append('filter_interest', interest);
+      if (query.sort) params.set('sort', query.sort);
+      return array(await call('/api/events/nearby?' + params.toString(), 'GET', undefined, true)).map(readMeeting);
     },
     async getMeeting(id) {
       try {

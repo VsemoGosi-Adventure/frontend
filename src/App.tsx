@@ -1,9 +1,10 @@
 import '../global.css';
+import { useCallback, useState } from 'react';
 import {
   useFonts, GolosText_400Regular, GolosText_500Medium, GolosText_600SemiBold, GolosText_700Bold, GolosText_800ExtraBold,
 } from '@expo-google-fonts/golos-text';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { NavigationContainer } from '@react-navigation/native';
+import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import type { LinkingOptions } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
@@ -11,6 +12,7 @@ import { Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider } from './navigation/AppSession';
 import { BottomBar } from './navigation/BottomBar';
+import { PushNotifications } from './navigation/PushNotifications';
 import type { MainTabParamList, RootStackParamList } from './navigation/types';
 import { AvatarPickerScreen, LoginScreen, OnboardingBioScreen, OnboardingInterestsScreen, OnboardingNameScreen, RegisterScreen, WelcomeScreen } from './screens/AuthScreens';
 import { ChatsScreen, ExploreScreen, NotificationsScreen, ProfileScreen } from './screens/MainScreens';
@@ -20,6 +22,7 @@ import { DistrictScreen, EditInterestsScreen, EditProfileScreen, FiltersScreen, 
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tabs = createBottomTabNavigator<MainTabParamList>();
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 const linking: LinkingOptions<RootStackParamList> = {
   prefixes: ['avantura://'],
@@ -44,8 +47,14 @@ function MainTabs() {
 }
 
 function Router() {
+  const [ready, setReady] = useState(false);
+  const openMeeting = useCallback((id: string) => {
+    if (navigationRef.isReady()) navigationRef.navigate('MeetingOpen', { id });
+  }, []);
   return (
-    <NavigationContainer linking={linking} documentTitle={{ formatter: () => 'Авантюра' }}>
+    <>
+    <PushNotifications ready={ready} onOpenMeeting={openMeeting} />
+    <NavigationContainer ref={navigationRef} onReady={() => setReady(true)} linking={linking} documentTitle={{ formatter: () => 'Авантюра' }}>
       <Stack.Navigator screenOptions={{ headerShown: false, animation: 'none' }} initialRouteName="Welcome">
         <Stack.Screen name="Welcome" component={WelcomeScreen} />
         <Stack.Screen name="Register" component={RegisterScreen} />
@@ -74,6 +83,7 @@ function Router() {
         <Stack.Screen name="MeetingOpen" component={MeetingOpenScreen} />
       </Stack.Navigator>
     </NavigationContainer>
+    </>
   );
 }
 

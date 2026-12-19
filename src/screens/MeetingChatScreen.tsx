@@ -36,17 +36,31 @@ function Conversation({ navigation, id }: Pick<Props, 'navigation'> & { id: Meet
   const fetchMessages = useCallback(() => adventureApi.getMessages(id), [id]);
   const fetchMeeting = useCallback(() => adventureApi.getMeeting(id), [id]);
   const { data, loading, error, retry } = useResource(fetchMessages);
-  const { data: meeting } = useResource(fetchMeeting);
+  const { data: meeting, retry: refreshMeeting } = useResource(fetchMeeting);
   const [sent, setSent] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const scroll = useRef<ScrollViewInstance>(null);
   const { busy, error: sendError, run } = usePendingAction('Не удалось отправить сообщение. Попробуйте ещё раз.');
-  const archived = meeting?.archived ?? false;
+  const [now, setNow] = useState(Date.now);
+  const endsAt = meeting?.endsAt;
+  const archived = !!meeting?.archived || (endsAt !== undefined && endsAt <= now);
   const title = meeting?.title ?? 'Чат встречи';
   const receive = useCallback((message: ChatMessage) => {
     setSent((items) => items.some((item) => item.id === message.id) ? items : [...items, message]);
   }, []);
-  useFocusEffect(useCallback(() => adventureApi.subscribeToMessages(id, receive, retry), [id, receive, retry]));
+  useFocusEffect(useCallback(() => {
+    setNow(Date.now());
+    refreshMeeting();
+  }, [refreshMeeting]));
+  useFocusEffect(useCallback(() => {
+    if (!archived) return adventureApi.subscribeToMessages(id, receive, retry);
+  }, [archived, id, receive, retry]));
+
+  useEffect(() => {
+    if (archived || endsAt === undefined) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(2_147_483_647, Math.max(0, endsAt - Date.now())));
+    return () => clearTimeout(timer);
+  }, [archived, endsAt, now]);
 
   useEffect(() => {
     if (sent.length) scroll.current?.scrollToEnd({ animated: false });

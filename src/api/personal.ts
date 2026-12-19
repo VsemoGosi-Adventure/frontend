@@ -11,8 +11,8 @@ interface Session {
   refreshToken: string;
   refreshing?: Promise<void>;
   pendingSave?: Promise<unknown>;
+  pendingPush?: Promise<void>;
   closing?: boolean;
-  localAvatar?: string | null;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -45,12 +45,13 @@ function readInterests(body: unknown): Interest[] {
   if (!Array.isArray(body)) throw new Error('Не удалось загрузить интересы');
   return body.map((item: unknown) => {
     if (!isObject(item) || typeof item.id !== 'number' || !Number.isInteger(item.id) || item.id <= 0 ||
-      typeof item.name !== 'string' || !item.name.trim()) throw new Error('Не удалось загрузить интересы');
-    return { id: item.id, name: item.name };
+      typeof item.name !== 'string' || !item.name.trim() ||
+      typeof item.slug !== 'string' || !item.slug.trim()) throw new Error('Не удалось загрузить интересы');
+    return { id: item.id, name: item.name, slug: item.slug };
   });
 }
 
-export function createPersonalApi(baseUrl: string) {
+export function createPersonalApi(baseUrl: string, getPushInstallation: () => Promise<string | null> = async () => null) {
   const base = baseUrl.replace(/\/+$/, '');
   let session: Session | undefined;
 
@@ -84,18 +85,19 @@ export function createPersonalApi(baseUrl: string) {
     Object.assign(current, readTokens(result.body));
   }
 
-  async function authorized(current: Session, path: string, method: Method, payload?: object) {
-    if (current.closing) throw new Error('Сессия завершается');
+  async function authorized(current: Session, path: string, method: Method, payload?: object, duringLogout = false) {
+    if (current.closing && !duringLogout) throw new Error('Сессия завершается');
     const token = current.accessToken;
     let response = await request(path, method, payload, token);
-    if (response.status === 401 && !current.closing) {
+    if (response.status === 401 && (!current.closing || duringLogout)) {
       if (token === current.accessToken) {
         current.refreshing ??= refresh(current).finally(() => { current.refreshing = undefined; });
         await current.refreshing;
       }
-      if (!current.closing) response = await request(path, method, payload, current.accessToken);
+      if (!current.closing || duringLogout) response = await request(path, method, payload, current.accessToken);
     }
-    if (!response.ok) throw new ApiError(response.status);
+    if (!response.ok) throw new ApiError(response.status, isObject(response.body) && typeof response.body.error === 'string'
+      ? response.body.error : undefined);
     return response.body;
   }
 
@@ -115,7 +117,7 @@ export function createPersonalApi(baseUrl: string) {
       email: current.email,
       name: details.displayName ?? '',
       bio: details.bio ?? '',
-      avatar: current.localAvatar === undefined ? details.avatarUrl : current.localAvatar,
+      avatar: details.avatarUrl,
       interests,
     };
   }
@@ -152,6 +154,15 @@ export function createPersonalApi(baseUrl: string) {
       current.closing = true;
       try {
         await current.refreshing?.catch(() => undefined);
+        await current.pendingPush?.catch(() => undefined);
+        const installation = await getPushInstallation();
+        if (installation) {
+          try {
+            await authorized(current, '/api/v1/notifications/devices/' + encodeURIComponent(installation), 'DELETE', undefined, true);
+          } catch (error) {
+            if (!(error instanceof ApiError) || error.status !== 404) throw error;
+          }
+        }
         const response = await request('/v1/auth/logout', 'POST', { refresh_token: current.refreshToken });
         if (!response.ok && response.status !== 401) throw new Error('Не удалось завершить сессию');
         if (session === current) session = undefined;
@@ -173,12 +184,12 @@ export function createPersonalApi(baseUrl: string) {
       const save = async () => {
         if (getCurrentSession(username) !== current) throw new Error('Сессия сменилась');
         let [details, interests] = await Promise.all([loadDetails(current), loadOwnInterests(current)]);
-        if (name !== undefined || bio !== undefined) {
+        if (name !== undefined || bio !== undefined || avatar !== undefined) {
           details = readProfile(await authorized(current, '/v1/profile', 'PUT', {
             username: details.username,
             ...(name === undefined ? {} : { displayName: name }),
             bio: bio === undefined ? details.bio : bio || null,
-            avatarUrl: details.avatarUrl,
+            avatarUrl: avatar === undefined ? details.avatarUrl : avatar,
           }));
           if (name !== undefined && details.displayName === undefined) throw new Error('API не поддерживает отображаемое имя');
         }
@@ -194,7 +205,6 @@ export function createPersonalApi(baseUrl: string) {
           interests = await loadOwnInterests(current);
         }
         if (getCurrentSession(username) !== current) throw new Error('Сессия сменилась');
-        if (avatar !== undefined) current.localAvatar = avatar;
         return toProfile(current, details, interests);
       };
       const pending = current.pendingSave ? current.pendingSave.then(save, save) : save();
@@ -208,6 +218,22 @@ export function createPersonalApi(baseUrl: string) {
   };
   return {
     personal,
+    async syncPushDevice(username: string, installation: string, device: { platform: 'android' | 'ios'; token: string } | null) {
+      const current = getCurrentSession(username);
+      const sync = async () => {
+        if (session !== current || current.closing) return;
+        const path = '/api/v1/notifications/devices/' + encodeURIComponent(installation);
+        const payload = device ? { platform: device.platform, expo_push_token: device.token } : undefined;
+        await authorized(current, path, device ? 'PUT' : 'DELETE', payload);
+      };
+      const pending = current.pendingPush ? current.pendingPush.then(sync, sync) : sync();
+      current.pendingPush = pending;
+      try {
+        await pending;
+      } finally {
+        if (current.pendingPush === pending) current.pendingPush = undefined;
+      }
+    },
     async call(path: string, method: Method = 'GET', payload?: object, publicRead = false) {
       if (session) return authorized(getCurrentSession(), path, method, payload);
       if (!publicRead) throw new ApiError(401);
@@ -231,7 +257,7 @@ export function createPersonalApi(baseUrl: string) {
 }
 
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly reason?: string) {
     super('Ошибка запроса');
   }
 }

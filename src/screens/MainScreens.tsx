@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { AppState, Image, Pressable, Text, View } from 'react-native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { adventureApi } from '../api';
 import type { EventChat, Meeting, MeetingId, NotificationItem } from '../api/types';
-import { Action, ActionLink, Avatar, Choice, Feedback, Heading, Hint, IconButton, Paragraph, Row, Skeleton, StatusPanel } from '../components/MobileUI';
+import { Action, ActionLink, Avatar, Choice, Feedback, Heading, IconButton, Paragraph, Row, Skeleton, StatusPanel } from '../components/MobileUI';
 import { NearbyMap } from '../components/NearbyMap';
 import { Screen } from '../components/ui';
 import { useResource } from '../hooks/useResource';
@@ -93,18 +93,22 @@ export function ExploreScreen({ navigation }: TabProps<'Explore'>) {
   const root = navigation.getParent<RootNav>();
   const { profile, district, position, filters, setFilters } = useSession();
   const query = useNearbyQuery();
-  const loadMeetings = useCallback(() => adventureApi.getMeetings(query), [query]);
+  const loadMeetings = useCallback(() => adventureApi.getMeetings({
+    ...query,
+    categories: filters.categories,
+    filterInterests: filters.interests,
+    interests: filters.sort === 'nearby' ? profile?.interests.map(({ slug }) => slug) : undefined,
+    sort: filters.sort,
+  }), [query, filters.categories, filters.interests, filters.sort, profile?.interests]);
   const loadPings = useCallback(() => profile ? adventureApi.getNearbyPings(query) : Promise.resolve([]), [profile, query]);
   const { data, loading, error, retry } = useResource(loadMeetings);
   const pings = useResource(loadPings);
   useFocusEffect(useCallback(() => { retry(); pings.retry(); }, [retry, pings.retry]));
   const [list, setList] = useState(false);
-  const meetings = (data ?? []).filter((item) =>
-    item.distanceKm <= filters.radius && (!filters.categories.length || filters.categories.includes(item.category)))
-    .sort((a, b) => filters.sort === 'time'
-      ? a.startsAt !== undefined && b.startsAt !== undefined ? a.startsAt - b.startsAt : a.time.localeCompare(b.time)
-      : a.distanceKm - b.distanceKm);
+  const meetings = data ?? [];
   const [featured, ...others] = meetings;
+  const recommended = (featured?.interestMatches ?? 0) > 0;
+  const personalized = !!profile?.interests.length && filters.sort === 'nearby';
   const open = (id: MeetingId) => openMeeting(root, id);
   return (
     <Screen scroll withBottomInset={false}>
@@ -122,7 +126,7 @@ export function ExploreScreen({ navigation }: TabProps<'Explore'>) {
         <View className="mt-2.5 flex-row flex-wrap items-center gap-x-2">
           <Choice label="Карта" icon={<MapIcon />} active={!list} onPress={() => setList(false)} />
           <Choice label="Список" icon={<ListIcon />} active={list} onPress={() => setList(true)} />
-          <View className="ml-auto"><Choice label="Фильтры" icon={<FiltersIcon />} active={filters.categories.length > 0}
+          <View className="ml-auto"><Choice label="Фильтры" icon={<FiltersIcon />} active={filters.categories.length > 0 || filters.interests.length > 0}
             onPress={() => root?.navigate('Filters')} /></View>
         </View>
         {loading && !data ? <View className="mt-2"><Skeleton label="Загружаем встречи" map={!list} /></View> : null}
@@ -150,9 +154,11 @@ export function ExploreScreen({ navigation }: TabProps<'Explore'>) {
           <Action label="Изменить фильтры" tone="secondary" onPress={() => root?.navigate('Filters')} />
         </StatusPanel></View> : null}
         {featured ? <>
-          {list ? <Paragraph className="mb-4 mt-4 text-[13px]">{filters.sort === 'time' ? 'По времени начала' : 'По близости и интересам'}</Paragraph> :
-            profile ? <View className="mb-3 mt-[19px]"><SectionTitle>Ближайшая встреча</SectionTitle></View> :
-              <View className="my-3"><Hint title="Режим гостя" detail="Встречи отсортированы по расстоянию и времени." icon={<InfoIcon />} /></View>}
+          {list ? <Paragraph className="mb-4 mt-4 text-[13px]">
+            {filters.sort === 'time' ? 'По времени начала' : personalized ? 'По интересам и расстоянию' : 'По расстоянию'}
+          </Paragraph> : <View className="mb-3 mt-[19px]">
+            <SectionTitle>{recommended ? 'Рекомендуем вам' : filters.sort === 'time' ? 'Скоро начнётся' : 'Ближайшая встреча'}</SectionTitle>
+          </View>}
           <FeaturedMeeting meeting={featured} onPress={() => open(featured.id)} />
           {list ? <View className="mt-3 gap-3">
             {others.map((meeting) => <MeetingResult key={meeting.id} meeting={meeting} onPress={() => open(meeting.id)} />)}
@@ -230,7 +236,23 @@ export function NotificationsScreen({ navigation }: TabProps<'Notifications'>) {
   }, [profile]);
   const { data, loading, error, retry } = useResource(loadNotifications);
   useFocusEffect(useCallback(() => { if (profile) retry(); }, [profile, retry]));
-  useFocusEffect(useCallback(() => profile ? adventureApi.subscribeToNotifications(retry) : undefined, [profile, retry]));
+  useFocusEffect(useCallback(() => {
+    if (!profile) return;
+    let unsubscribe: (() => void) | undefined;
+    const sync = (state: string) => {
+      if (state === 'active') unsubscribe ??= adventureApi.subscribeToNotifications(retry);
+      else {
+        unsubscribe?.();
+        unsubscribe = undefined;
+      }
+    };
+    const listener = AppState.addEventListener('change', sync);
+    sync(AppState.currentState ?? 'active');
+    return () => {
+      listener.remove();
+      unsubscribe?.();
+    };
+  }, [profile, retry]));
   const [markError, setMarkError] = useState('');
   async function open(item: NotificationItem) {
     setMarkError('');

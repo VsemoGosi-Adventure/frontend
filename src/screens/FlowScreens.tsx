@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Image, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { adventureApi } from '../api';
+import { ApiError } from '../api/personal';
 import type { Meeting, MeetingId } from '../api/types';
 import { Action, ActionLink, BackButton, Choice, Feedback, Field, FormIntro, FormPage, Heading, Hint, Paragraph, Row, Skeleton, StatusPanel } from '../components/MobileUI';
 import { AreaIllustration } from '../components/MapArt';
@@ -154,12 +155,17 @@ export function PingCreateScreen({ route, navigation }: Props<'PingCreate'>) {
 
 export function PingReviewScreen({ route, navigation }: Props<'PingReview'>) {
   const { id, radius, message } = route.params;
-  const { busy, error, run } = usePendingAction('Не удалось отправить пинг. Попробуйте ещё раз.');
+  const { busy, error, setError, run } = usePendingAction('Не удалось отправить пинг. Попробуйте ещё раз.');
   return <FormPage onBack={() => navigation.goBack()} footer={<>
     {error ? <Feedback>{error}</Feedback> : null}
     <Action label="Отправить пинг" busy={busy} onPress={() => void run(async () => {
-      const endsAt = await adventureApi.createPing(id, radius, message);
-      navigation.replace('PingSent', { id, radius, endsAt });
+      try {
+        const endsAt = await adventureApi.createPing(id, radius, message);
+        navigation.replace('PingSent', { id, radius, endsAt });
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.reason !== 'event has reached maximum participants') throw error;
+        setError('На встрече нет свободных мест. Пинг можно отправить, когда место освободится.');
+      }
     })} />
   </>}>
     <FormIntro title="Проверьте пинг" description="Пинг появится в списке встреч поблизости." />

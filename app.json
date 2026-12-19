@@ -10,6 +10,7 @@
       "bundler": "metro"
     },
     "ios": {
+      "bundleIdentifier": "com.avantura.mobile",
       "supportsTablet": false
     },
     "android": {
@@ -18,6 +19,8 @@
     "plugins": [
       "expo-font",
       "expo-status-bar",
+      "expo-secure-store",
+      ["expo-notifications", { "defaultChannel": "meetings" }],
       ["expo-image-picker", {
         "photosPermission": "Разрешите «Авантюре» выбрать фото профиля.",
         "cameraPermission": false,

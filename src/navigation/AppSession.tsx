@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 import { adventureApi } from '../api';
 import type { Coordinates, District, Profile, ProfileChanges, Radius } from '../api/types';
 
-export type Filters = { categories: string[]; radius: Radius; sort: 'nearby' | 'time' };
+export type Filters = { categories: string[]; interests: string[]; radius: Radius; sort: 'nearby' | 'time' };
 
-export const defaultFilters: Filters = { categories: [], radius: 3, sort: 'nearby' };
+export const defaultFilters: Filters = { categories: [], interests: [], radius: 3, sort: 'nearby' };
 
 interface Session {
   profile: Profile | null;

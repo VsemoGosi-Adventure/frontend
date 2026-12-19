@@ -1,6 +1,12 @@
 export type MeetingId = string;
 export interface Coordinates { latitude: number; longitude: number }
 export interface NearbyQuery extends Coordinates { radius: Radius }
+export interface MeetingQuery extends NearbyQuery {
+  categories?: string[];
+  interests?: string[];
+  filterInterests?: string[];
+  sort?: 'nearby' | 'time';
+}
 export type District = 'Чистые пруды' | 'Покровка';
 export type Radius = 1 | 3 | 10;
 
@@ -23,6 +29,7 @@ export interface Meeting {
   startsAt?: number;
   endsAt?: number;
   archived?: boolean;
+  interestMatches?: number;
 }
 
 export interface EventChat {
@@ -64,6 +71,7 @@ export interface Profile {
 export interface Interest {
   id: number;
   name: string;
+  slug: string;
 }
 
 export type ProfileChanges = Partial<Pick<Profile, 'name' | 'bio' | 'avatar'>> & { interestIds?: number[] };
@@ -81,7 +89,7 @@ export interface AdventureApi {
   getInterestCatalog(): Promise<Interest[]>;
   updateProfile(username: string, changes: ProfileChanges): Promise<Profile>;
   setProfileLocation(position: Coordinates | null): Promise<void>;
-  getMeetings(query: NearbyQuery): Promise<Meeting[]>;
+  getMeetings(query: MeetingQuery): Promise<Meeting[]>;
   getMeeting(id: MeetingId): Promise<Meeting | null>;
   joinMeeting(id: MeetingId): Promise<void>;
   leaveMeeting(id: MeetingId): Promise<void>;

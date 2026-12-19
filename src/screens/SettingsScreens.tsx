@@ -3,6 +3,8 @@ import { Linking, Platform, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { getCurrentPositionAsync, requestForegroundPermissionsAsync } from 'expo-location';
 import { adventureApi } from '../api';
+import { eventCategories } from '../api/eventCategories';
+import { defaultInterestCatalog } from '../api/interestCatalog';
 import type { District, Radius } from '../api/types';
 import { Action, ActionLink, Avatar, Choice, Feedback, Field, FormIntro, FormPage, Hint, Paragraph, Row, Skeleton, StatusPanel } from '../components/MobileUI';
 import { AreaIllustration } from '../components/MapArt';
@@ -101,20 +103,35 @@ export function SearchScreen({ navigation }: Props<'Search'>) {
 }
 
 export function FiltersScreen({ navigation }: Props<'Filters'>) {
-  const { filters, setFilters } = useSession();
+  const { filters, setFilters, profile } = useSession();
   const [draft, setDraft] = useState(filters);
+  const loadCatalog = useCallback(async () => profile
+    ? adventureApi.getInterestCatalog()
+    : defaultInterestCatalog.map(([slug, name], index) => ({ id: index + 1, slug, name })), [profile]);
+  const catalog = useResource(loadCatalog);
   return <FormPage onBack={() => navigation.canGoBack() ? navigation.goBack() : navigation.replace('Main')} footer={<>
     <Action label="Показать встречи" onPress={() => { setFilters(draft); navigation.navigate('Main', { screen: 'Explore' }); }} />
     <Action tone="secondary" label="Сбросить фильтры" onPress={() => setDraft(defaultFilters)} />
   </>}>
     <FormIntro title="Фильтры" />
     <View className="mt-8 gap-2">
-      <Text accessibilityRole="header" className="font-bold text-[21px] text-ink">Интересы</Text>
+      <Text accessibilityRole="header" className="font-bold text-[21px] text-ink">Категории мероприятий</Text>
       <View className="flex-row flex-wrap gap-2">
-        {['Кофе', 'Настолки', 'Музыка', 'Спорт', 'Прогулки', 'Выставки', 'Кино', 'Книги', 'Без категории'].map((label) => {
+        {eventCategories.map((label) => {
           const active = draft.categories.includes(label);
           return <Choice key={label} label={label} active={active} onPress={() => setDraft((current) => ({ ...current,
             categories: active ? current.categories.filter((item) => item !== label) : [...current.categories, label],
+          }))} />;
+        })}
+      </View>
+      <Text accessibilityRole="header" className="mt-4 font-bold text-[21px] text-ink">Интересы</Text>
+      {catalog.loading && !catalog.data ? <Skeleton label="Загружаем интересы" /> : null}
+      {catalog.error ? <ActionLink label="Повторить загрузку интересов" onPress={catalog.retry} /> : null}
+      <View className="flex-row flex-wrap gap-2">
+        {catalog.data?.map(({ slug, name }) => {
+          const active = draft.interests.includes(slug);
+          return <Choice key={slug} label={name} active={active} onPress={() => setDraft((current) => ({ ...current,
+            interests: active ? current.interests.filter((item) => item !== slug) : [...current.interests, slug],
           }))} />;
         })}
       </View>
@@ -124,7 +141,7 @@ export function FiltersScreen({ navigation }: Props<'Filters'>) {
           onPress={() => setDraft((current) => ({ ...current, radius }))} />)}
       </View>
       <Text accessibilityRole="header" className="mt-4 font-bold text-[21px] text-ink">Сортировка</Text>
-      <Row title="По близости и интересам" detail="Сначала ближайшие подходящие встречи" icon={<Check />}
+      <Row title="По интересам и расстоянию" detail="Сначала встречи по вашим интересам" icon={<Check />}
         highlight={draft.sort === 'nearby'} onPress={() => setDraft((current) => ({ ...current, sort: 'nearby' }))} />
       <Row title="По времени начала" icon={<Clock />} highlight={draft.sort === 'time'}
         onPress={() => setDraft((current) => ({ ...current, sort: 'time' }))} />
@@ -212,7 +229,7 @@ export function NotificationSettingsScreen({ navigation }: Props<'NotificationSe
   </>}>
     <FormIntro title="Уведомления" description="Управляйте оповещениями в настройках телефона." />
     <View className="mt-6 gap-2">
-      <Hint title="Push отключены" detail="Уведомления по-прежнему доступны во вкладке приложения." icon={<Bell />} />
+      <Hint title="Уведомления на телефоне" detail="Чтобы получать push, разрешите уведомления в системных настройках." icon={<Bell />} />
       <View className="mt-6 gap-2">
         <Row title="Пинги рядом" detail="Приглашения по вашим интересам" icon={<Ping />} />
         <Row title="Встречи и напоминания" detail="Новые события и время начала" icon={<Clock />} />

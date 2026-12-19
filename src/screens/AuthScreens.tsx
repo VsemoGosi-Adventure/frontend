@@ -199,9 +199,22 @@ export function AvatarPickerScreen({ navigation }: Props<'AvatarPicker'>) {
   async function choose() {
     setError('');
     try {
-      const result = await launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.8 });
+      const result = await launchImageLibraryAsync({
+        mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.6, base64: true,
+      });
       if (result.canceled) return;
-      setAvatarDraft(result.assets[0].uri);
+      const { base64, mimeType } = result.assets[0];
+      const mime = base64?.startsWith('/9j/') ? 'image/jpeg'
+        : base64?.startsWith('iVBORw0KGgo') ? 'image/png' : mimeType;
+      if (!base64 || !mime || !['image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
+        setError('Выберите фото в формате JPEG, PNG или WebP.');
+        return;
+      }
+      if (base64.length > 900_000) {
+        setError('Фото слишком большое. Выберите изображение меньшего размера.');
+        return;
+      }
+      setAvatarDraft('data:' + mime + ';base64,' + base64);
       navigation.goBack();
     } catch {
       setError('Не удалось открыть галерею. Попробуйте ещё раз.');
